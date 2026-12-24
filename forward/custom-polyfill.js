@@ -11,11 +11,7 @@ if (typeof forwardGlobal.URLSearchParams === 'undefined') {
     constructor(init = '') {
       this._rows = [];
 
-      if (init instanceof URLSearchParams) {
-        for (const [key, value] of init.entries()) {
-          this.append(key, value);
-        }
-      } else if (typeof init === 'string') {
+      if (typeof init === 'string') {
         const text = init.replace(/^\?/, '');
         for (const part of text.split('&')) {
           if (!part) continue;
@@ -23,10 +19,6 @@ if (typeof forwardGlobal.URLSearchParams === 'undefined') {
           const key = separator < 0 ? part : part.slice(0, separator);
           const value = separator < 0 ? '' : part.slice(separator + 1);
           this.append(this._decode(key), this._decode(value));
-        }
-      } else if (init && typeof init[Symbol.iterator] === 'function') {
-        for (const [key, value] of init) {
-          this.append(key, value);
         }
       } else if (init && typeof init === 'object') {
         for (const [key, value] of Object.entries(init)) {
@@ -64,11 +56,6 @@ if (typeof forwardGlobal.URLSearchParams === 'undefined') {
       return row ? row[1] : null;
     }
 
-    getAll(key) {
-      const name = String(key);
-      return this._rows.filter(([item]) => item === name).map(([, value]) => value);
-    }
-
     has(key) {
       const name = String(key);
       return this._rows.some(([item]) => item === name);
@@ -86,10 +73,6 @@ if (typeof forwardGlobal.URLSearchParams === 'undefined') {
       this._rows = this._rows.filter(([item], rowIndex) => item !== name || rowIndex === index);
     }
 
-    sort() {
-      this._rows.sort(([left], [right]) => left.localeCompare(right));
-    }
-
     keys() {
       return this._rows.map(([key]) => key)[Symbol.iterator]();
     }
@@ -102,8 +85,19 @@ if (typeof forwardGlobal.URLSearchParams === 'undefined') {
       return this._rows[Symbol.iterator]();
     }
 
+    getAll(key) {
+      const name = String(key);
+      return this._rows.filter(([item]) => item === name).map(([, value]) => value);
+    }
+
+    sort() {
+      this._rows.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    }
+
     forEach(callback, thisArg) {
-      this._rows.forEach(([key, value]) => callback.call(thisArg, value, key, this));
+      for (const [key, value] of this._rows) {
+        callback.call(thisArg, value, key, this);
+      }
     }
 
     [Symbol.iterator]() {
@@ -133,7 +127,7 @@ class URL {
       } else if (url.startsWith('./') || !url.startsWith('http')) {
         // 处理相对路径
         const baseWithoutPath = base.replace(/\/[^\/]*$/, '');
-        this._url = baseWithoutFile + '/' + url.replace('./', '');
+        this._url = baseWithoutPath + '/' + url.replace('./', '');
       } else {
         this._url = url;
       }
@@ -177,30 +171,27 @@ class URL {
     return this._url;
   }
 
-  static createObjectURL(obj) {
-    // 简单的模拟实现
-    return 'blob:' + Date.now();
-  }
-
-  static revokeObjectURL(url) {
-    // 简单的模拟实现
-  }
-
   get href() {
     return this._url;
-  }
-
-  get origin() {
-    return this.protocol + '//' + this.hostname;
   }
 
   get host() {
     return this.hostname;
   }
 
+  get origin() {
+    return this.protocol && this.hostname ? `${this.protocol}//${this.hostname}` : 'null';
+  }
+
   get searchParams() {
     return new URLSearchParams(this.search);
   }
+
+  static createObjectURL(object) {
+    return `blob:${String(object)}`;
+  }
+
+  static revokeObjectURL() {}
 }
 
 class AbortController {
@@ -222,43 +213,38 @@ class AbortSignal {
 
   abort() {
     if (this.aborted) return;
-    
     this.aborted = true;
-    
-    // 触发所有监听器
-    this.listeners.forEach(listener => {
-      try {
-        if (typeof listener === 'function') {
-          listener({ type: 'abort' });
-        } else if (listener && typeof listener.handleEvent === 'function') {
-          listener.handleEvent({ type: 'abort' });
+    this.dispatchEvent({ type: 'abort' });
+  }
+
+  dispatchEvent(event) {
+    if (event?.type === 'abort') {
+      if (typeof this.onabort === 'function') {
+        try {
+          this.onabort.call(this, event);
+        } catch (e) {
+          // 忽略监听器中的错误
         }
-      } catch (e) {
-        // 忽略监听器中的错误
       }
-    });
-    
-    // 触发onabort回调
-    if (this.onabort) {
-      try {
-        this.onabort({ type: 'abort' });
-      } catch (e) {
-        // 忽略onabort回调中的错误
-      }
+      this.listeners.slice().forEach(listener => {
+        try {
+          if (typeof listener === 'function') listener.call(this, event);
+          else listener?.handleEvent?.(event);
+        } catch (e) {
+          // 忽略监听器中的错误
+        }
+      });
     }
+    return true;
   }
 
   addEventListener(type, listener) {
     if (type === 'abort') {
       this.listeners.push(listener);
-      // 如果已经中止，立即触发监听器
       if (this.aborted) {
         try {
-          if (typeof listener === 'function') {
-            listener({ type: 'abort' });
-          } else if (listener && typeof listener.handleEvent === 'function') {
-            listener.handleEvent({ type: 'abort' });
-          }
+          if (typeof listener === 'function') listener.call(this, { type: 'abort' });
+          else listener?.handleEvent?.({ type: 'abort' });
         } catch (e) {
           // 忽略监听器中的错误
         }
@@ -274,43 +260,26 @@ class AbortSignal {
       }
     }
   }
-
-  dispatchEvent(event) {
-    if (event.type === 'abort') {
-      this.abort();
-    }
-  }
 }
 
 const { setTimeout: customSetTimeout, clearTimeout: customClearTimeout } = (function() {
   let timerId = 0;
-  const timers = new Map();
+  const timers = new Set();
 
-  const setTimeoutFn = function(callback, delay = 0) {
+  const setTimeoutFn = function(callback) {
     const id = ++timerId;
-    
-    if (typeof Promise !== 'undefined') {
-      Promise.resolve().then(() => {
-        if (timers.has(id)) {
-          try {
-            callback();
-          } catch (e) {
-            console.error('setTimeout error:', e);
-          } finally {
-            timers.delete(id);
-          }
+    timers.add(id);
+    Promise.resolve().then(() => {
+      if (timers.has(id)) {
+        try {
+          callback();
+        } catch (e) {
+          console.error('setTimeout error:', e);
+        } finally {
+          timers.delete(id);
         }
-      });
-    } else {
-      // 同步执行
-      try {
-        callback();
-      } catch (e) {
-        console.error('setTimeout error:', e);
       }
-    }
-    
-    timers.set(id, { callback, delay, timestamp: Date.now() });
+    });
     return id;
   };
 
@@ -409,18 +378,13 @@ class Headers {
 class Response {
   constructor(body, init = {}) {
     this.status = init.status || 200;
-    this.statusText = init.statusText || 'OK';
-    this.headers = new Headers(init.headers || {}); 
-    this.type = 'default';
-    this.url = '';
-    this.redirected = false;
-    
+    this.statusText = init.statusText || '';
+    this.type = init.type || 'default';
+    this.url = init.url || '';
+    this.redirected = Boolean(init.redirected);
+    this.headers = new Headers(init.headers || {});
     this._bodyUsed = false;
-    if (body !== undefined && body !== null) {
-      this._body = body;
-    } else {
-      this._body = '';
-    }
+    this._body = body !== undefined && body !== null ? body : '';
   }
 
   get ok() {
@@ -429,6 +393,18 @@ class Response {
 
   get bodyUsed() {
     return this._bodyUsed;
+  }
+
+  clone() {
+    if (this._bodyUsed) throw new TypeError('body stream already read');
+    return new Response(this._body, {
+      status: this.status,
+      statusText: this.statusText,
+      type: this.type,
+      url: this.url,
+      redirected: this.redirected,
+      headers: this.headers,
+    });
   }
 
   _checkBodyUsed() {
@@ -453,16 +429,66 @@ class Response {
     }
     return String(this._body);
   }
+}
 
-  clone() {
-    if (this._bodyUsed) {
-      throw new TypeError('cannot clone a disturbed response');
+// Forward 的 JavaScriptCore 不提供 TextEncoder / TextDecoder；dan-any Lite 的
+// JS 目标 UTF-8 桥接与导出器需要它们，提供零依赖 UTF-8 实现。
+if (typeof forwardGlobal.TextEncoder === 'undefined') {
+  forwardGlobal.TextEncoder = class TextEncoder {
+    encode(input = '') {
+      const text = String(input);
+      const bytes = [];
+      for (let i = 0; i < text.length; i++) {
+        let code = text.charCodeAt(i);
+        if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+          const low = text.charCodeAt(i + 1);
+          if (low >= 0xdc00 && low <= 0xdfff) {
+            code = 0x10000 + ((code - 0xd800) << 10) + (low - 0xdc00);
+            i++;
+          }
+        }
+        if (code < 0x80) bytes.push(code);
+        else if (code < 0x800) bytes.push(0xc0 | (code >> 6), 0x80 | (code & 0x3f));
+        else if (code < 0x10000) bytes.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f));
+        else bytes.push(0xf0 | (code >> 18), 0x80 | ((code >> 12) & 0x3f), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f));
+      }
+      return new Uint8Array(bytes);
     }
-    const cloned = new Response(this._body, {
-      status: this.status,
-      statusText: this.statusText,
-      headers: this.headers
-    });
-    return cloned;
-  }
+  };
+}
+
+if (typeof forwardGlobal.TextDecoder === 'undefined') {
+  forwardGlobal.TextDecoder = class TextDecoder {
+    constructor(label = 'utf-8', options = {}) {
+      this.fatal = Boolean(options.fatal);
+      this.ignoreBOM = Boolean(options.ignoreBOM);
+    }
+    decode(input) {
+      const bytes = input instanceof Uint8Array ? input : new Uint8Array(input?.buffer ?? input ?? []);
+      let out = '';
+      for (let i = 0; i < bytes.length;) {
+        const b = bytes[i];
+        let code, size;
+        if (b < 0x80) { code = b; size = 1; }
+        else if ((b & 0xe0) === 0xc0) { code = b & 0x1f; size = 2; }
+        else if ((b & 0xf0) === 0xe0) { code = b & 0x0f; size = 3; }
+        else if ((b & 0xf8) === 0xf0) { code = b & 0x07; size = 4; }
+        else { if (this.fatal) throw new TypeError('Invalid UTF-8 byte'); out += '\uFFFD'; i++; continue; }
+        if (i + size > bytes.length || (size > 1 && (bytes[i + 1] & 0xc0) !== 0x80)) {
+          if (this.fatal) throw new TypeError('Invalid UTF-8 sequence');
+          out += '\uFFFD';
+          i++;
+          continue;
+        }
+        for (let j = 1; j < size; j++) code = (code << 6) | (bytes[i + j] & 0x3f);
+        if (code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) {
+          if (this.fatal) throw new TypeError('Invalid UTF-8 code point');
+          out += '\uFFFD';
+        } else out += String.fromCodePoint(code);
+        i += size;
+      }
+      if (!this.ignoreBOM && out.charCodeAt(0) === 0xfeff) out = out.slice(1);
+      return out;
+    }
+  };
 }

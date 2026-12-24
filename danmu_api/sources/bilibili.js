@@ -1,3 +1,4 @@
+import { timelineLiteSync } from '@dan-uni/dan-any/lite/plugins/timeline';
 import BaseSource from './base.js';
 import { globals } from '../configs/globals.js';
 import { log } from "../utils/log-util.js";
@@ -19,6 +20,55 @@ const sameTitleExceptDubVersion = (left, right) => {
   const b = normalizeTitleForMatch(stripDubVersionLabel(right)).toLowerCase();
   return Boolean(a && a === b);
 };
+
+export function applyCombinedSegmentWindow(items, { start = 0, end = 0, offset = 0 } = {}) {
+  if (!Array.isArray(items) || items.length === 0) return [];
+  const records = [];
+  for (let index = 0; index < items.length; index++) {
+    const comment = items[index];
+    if (!comment || typeof comment !== 'object') continue;
+    let time = 0;
+    if (comment.p && typeof comment.p === 'string') time = parseFloat(comment.p.split(',')[0]);
+    else if (comment.t !== undefined) time = Number(comment.t);
+    else if (comment.progress !== undefined) time = comment.progress / 1000;
+    if (!Number.isFinite(time) || time < 0) continue;
+    records.push({
+      id: String(index),
+      positionMs: Math.round(time * 1000),
+      placement: 1,
+      colorRgb: 16777215,
+      gradEndRgb: -1,
+      likeCount: -1,
+      fontSize: 25,
+      opacity: -1,
+      sendTime: 0,
+      author: '',
+      text: '',
+    });
+  }
+  const { records: processed } = timelineLiteSync(records, {
+    clipStartMs: start * 1000,
+    clipEndMs: end * 1000,
+    offsetMs: (offset - start) * 1000,
+    negativePolicy: 'clamp_zero',
+    dedupe: false,
+    sortByPosition: false,
+  });
+  const filtered = [];
+  for (const rec of processed) {
+    const comment = { ...items[Number(rec.id)] };
+    const shiftedTime = rec.positionMs / 1000;
+    if (comment.p && typeof comment.p === 'string') {
+      const parts = comment.p.split(',');
+      parts[0] = shiftedTime.toFixed(5);
+      comment.p = parts.join(',');
+    }
+    if (comment.t !== undefined) comment.t = shiftedTime;
+    if (comment.progress !== undefined) comment.progress = rec.positionMs;
+    filtered.push(comment);
+  }
+  return filtered;
+}
 
 // =====================
 // 获取b站弹幕
@@ -1210,6 +1260,16 @@ export default class BilibiliSource extends BaseSource {
         retries: 1,
       });
 
+      // 读取 URL Hash 中注入的元数据，就地执行区间截取与无缝时间轴拼接
+      let combinePostProcess;
+      if (urlObj.hash && urlObj.hash.includes('combine_offset')) {
+        const hashParams = new URLSearchParams(urlObj.hash.substring(1));
+        const start = parseFloat(hashParams.get('combine_start')) || 0;
+        const end = parseFloat(hashParams.get('combine_end')) || 0;
+        const offset = parseFloat(hashParams.get('combine_offset')) || 0;
+        combinePostProcess = (items) => applyCombinedSegmentWindow(items, { start, end, offset });
+      }
+
       // 处理响应数据并返回 contents 格式的弹幕
       let contents = [];
       if (response && response.data) {
@@ -1227,41 +1287,17 @@ export default class BilibiliSource extends BaseSource {
               like_num: like ?? 0,
               ...(colorV2 ? { color_v2: colorV2 } : {}),
             }),
+            postProcess: combinePostProcess,
           });
         } catch (error) {
           log("warn", `[bilibili] dan-any bili-pb 解析失败，回退内置解析: ${error?.message || error}`);
         }
-        contents = parsed ?? parseDanmakuBase64(response.data);
-      }
-
-      // 读取 URL Hash 中注入的元数据，就地执行区间截取与无缝时间轴拼接
-      if (urlObj.hash && urlObj.hash.includes('combine_offset')) {
-        const hashParams = new URLSearchParams(urlObj.hash.substring(1));
-        const start = parseFloat(hashParams.get('combine_start')) || 0;
-        const end = parseFloat(hashParams.get('combine_end')) || 0;
-        const offset = parseFloat(hashParams.get('combine_offset')) || 0;
-
-        const filtered = [];
-
-        for (const c of contents) {
-          let time = 0;
-          if (c.p && typeof c.p === 'string') time = parseFloat(c.p.split(',')[0]);
-          else if (c.t !== undefined) time = Number(c.t);
-          else if (c.progress !== undefined) time = c.progress / 1000;
-
-          if (!isNaN(time) && time >= start && time <= end) {
-            const shiftedTime = (time - start) + offset;
-            if (c.p && typeof c.p === 'string') {
-              const parts = c.p.split(',');
-              parts[0] = shiftedTime.toFixed(5);
-              c.p = parts.join(',');
-            }
-            if (c.t !== undefined) c.t = shiftedTime;
-            if (c.progress !== undefined) c.progress = Math.round(shiftedTime * 1000);
-            filtered.push(c);
-          }
+        if (parsed !== null) {
+          contents = parsed;
+        } else {
+          const fallback = parseDanmakuBase64(response.data);
+          contents = combinePostProcess ? combinePostProcess(fallback) : fallback;
         }
-        return filtered;
       }
 
       return contents;
