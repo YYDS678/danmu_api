@@ -11,13 +11,16 @@
     "test:rex-jsc": "node forward/rex-jsc-check.mjs",
     "test:rex-jsc:live": "node forward/rex-jsc-check.mjs --live",
     "build-forward-widget": "node build-forward-widget.js",
-    "build-forward-widget:debug": "node build-forward-widget.js --debug"
+    "build-forward-widget:debug": "node build-forward-widget.js --debug",
+    "build-loon-plugin": "node build-loon-plugin.js",
+    "build-loon-plugin:debug": "node build-loon-plugin.js --debug",
+    "build-loon-plugin:no-ui": "node build-loon-plugin.js --no-ui"
   },
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "@ani-uni/dan-any": "^3.6.6",
-    "@dan-uni/dan-any": "^3.6.6",
+    "@ani-uni/dan-any": "^3.6.7",
+    "@dan-uni/dan-any": "^3.6.7",
     "brotli": "^1.3.3",
     "chokidar": "^4.0.3",
     "dotenv": "^16.4.7",

@@ -165,6 +165,14 @@ test('codec parseDanmakuBase64 按 proto 解析弹幕元素', () => {
   assert.deepStrictEqual(parseDanmakuBase64(''), [], '空 payload 返回空数组');
   assert.deepStrictEqual(parseDanmakuBase64(Buffer.from([0x12, 0x01, 0x00]).toString('base64')), [],
     '不含 elems 字段时返回空数组');
+
+  const withEmpty = new Uint8Array([
+    ...elem(1, '有效弹幕', 16777215),
+    ...elem(2, '', 16777215),
+    ...elem(3, '   ', 16777215),
+  ]);
+  assert.deepStrictEqual(parseDanmakuBase64(Buffer.from(withEmpty).toString('base64')).map(item => item.content),
+    ['有效弹幕'], '空文本与纯空白弹幕应与 dan-any 一样跳过');
 });
 
 test('codec parseDanmakuBase64 正确解析字段标签占多字节的弹幕', () => {
@@ -249,4 +257,31 @@ test('codec convertToAsciiSum / simpleHash / generateRandomSid / serializeValue 
   assert.strictEqual(decodeHtmlEntities('&nbsp;'), '&nbsp;', '未知命名实体保持原样');
   assert.strictEqual(decodeHtmlEntities(''), '', '空串原样返回');
   assert.strictEqual(decodeHtmlEntities(null), null, 'null 原样返回');
+});
+
+test('codec parseDanmakuBase64 补齐 proto3 默认值并使用 field 22 animation', () => {
+  const varint = value => {
+    const out = [];
+    let v = value;
+    while (v > 0x7f) { out.push((v & 0x7f) | 0x80); v >>>= 7; }
+    out.push(v);
+    return out;
+  };
+  const bytesField = (field, text) => [...varint((field << 3) | 2), ...varint(Buffer.byteLength(text)), ...Buffer.from(text, 'utf8')];
+  const body = [...bytesField(7, '默认字段弹幕'), ...bytesField(22, '{"from":1}')];
+  const payload = new Uint8Array([0x0a, ...varint(body.length), ...body]);
+  const parsed = parseDanmakuBase64(Buffer.from(payload).toString('base64'));
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0].progress, 0);
+  assert.equal(parsed[0].mode, 1);
+  assert.equal(parsed[0].color, 0);
+  assert.equal(parsed[0].animation, '{"from":1}');
+});
+
+test('codec parseDanmakuBase64 截断消息不产生幻影弹幕', () => {
+  const truncatedOuter = new Uint8Array([0x0a, 0x64, 0x08, 0x01]);
+  assert.deepEqual(parseDanmakuBase64(Buffer.from(truncatedOuter).toString('base64')), []);
+
+  const truncatedInner = new Uint8Array([0x0a, 0x03, 0x0a, 0x02, 0x41]);
+  assert.deepEqual(parseDanmakuBase64(Buffer.from(truncatedInner).toString('base64')), []);
 });

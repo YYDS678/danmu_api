@@ -18,7 +18,7 @@ LogVar 弹幕 API 服务器
 
 ---
 
-一个人人都能部署的基于 js 的弹幕 API 服务器，支持爱优腾芒哔咪人韩巴狐乐西埋帆红弹幕直接获取，兼容弹弹play的搜索、详情查询和弹幕获取接口规范，并提供日志记录，支持vercel/netlify/edgeone/cloudflare/docker/hf等部署方式，不用提前下载弹幕，没有nas或小鸡也能一键部署。
+一个人人都能部署的基于 js 的弹幕 API 服务器，支持爱优腾芒哔咪人韩巴狐乐西埋帆红弹幕直接获取，兼容弹弹play的搜索、详情查询和弹幕获取接口规范，并提供日志记录，支持vercel/netlify/edgeone/cloudflare/docker/hf/forward/rex/loon等部署方式，不用提前下载弹幕，没有nas或小鸡也能一键部署。
 
 本项目仅为个人学习爱好开发，代码开源。如有任何侵权行为，请联系本人删除。
 
@@ -30,24 +30,43 @@ LogVar 弹幕 API 服务器
 
 # 目录
 
-- [功能](#功能)
-- [前置条件](#前置条件)
-- [本地运行](#本地运行)
-- [使用 Docker 运行](#使用-docker-运行)
-- [Docker 一键启动 【推荐】](#docker-一键启动-推荐)
-- [部署到 Vercel 【推荐】](#部署到-vercel-推荐)
-- [部署到 Netlify](#部署到-netlify)
-- [部署到 腾讯云 EdgeOne Makers](#部署到-腾讯云-edgeone-makers)
-- [部署到 Cloudflare](#部署到-cloudflare)
-- [部署到 Hugging Face Spaces](#部署到-hugging-face-spaces)
-- [API食用指南](#api食用指南)
-- [环境变量列表](#环境变量列表)
-- [采集源及对应平台列表](#采集源及对应平台列表)
-- [项目结构](#项目结构)
-- [注意事项](#注意事项)
-- [关联项目](#关联项目)
-- [特别感谢](#特别感谢)
-- [贡献者](#贡献者)
+- [目录](#目录)
+  - [功能](#功能)
+  - [前置条件](#前置条件)
+  - [本地运行](#本地运行)
+  - [Forward/Rex 真机调试](#forwardrex-真机调试)
+  - [Loon 插件](#loon-插件)
+  - [使用 Docker 运行](#使用-docker-运行)
+  - [Docker 一键启动 【推荐】](#docker-一键启动-推荐)
+    - [一键安装脚本](#一键安装脚本)
+  - [安卓App](#安卓app)
+  - [部署到 Vercel 【推荐】](#部署到-vercel-推荐)
+    - [一键部署](#一键部署)
+    - [优化点](#优化点)
+  - [部署到 Netlify](#部署到-netlify)
+    - [一键部署](#一键部署-1)
+  - [部署到 腾讯云 EdgeOne Makers](#部署到-腾讯云-edgeone-makers)
+    - [一键部署](#一键部署-2)
+  - [部署到 Cloudflare](#部署到-cloudflare)
+    - [一键部署](#一键部署-3)
+    - [~~手动部署~~](#手动部署)
+  - [部署到 Hugging Face Spaces](#部署到-hugging-face-spaces)
+    - [Docker 部署](#docker-部署)
+  - [API食用指南](#api食用指南)
+    - [XML 格式说明](#xml-格式说明)
+  - [环境变量列表](#环境变量列表)
+    - [弹幕水印与溯源](#弹幕水印与溯源)
+  - [采集源及对应平台列表](#采集源及对应平台列表)
+  - [项目结构](#项目结构)
+  - [注意事项](#注意事项)
+    - [热更新相关](#热更新相关)
+    - [其他注意事项](#其他注意事项)
+    - [部署完成后在播放器填写后弹幕未生效自主排查步骤](#部署完成后在播放器填写后弹幕未生效自主排查步骤)
+    - [关联项目](#关联项目)
+    - [特别感谢](#特别感谢)
+    - [贡献者](#贡献者)
+    - [📈项目 Star 数增长趋势](#项目-star-数增长趋势)
+      - [Star History](#star-history)
 
 ## 功能
 - **API 接口**：
@@ -99,7 +118,7 @@ LogVar 弹幕 API 服务器
   - Redis 分布式缓存支持，包括本地redis和upstash redis（可选）
   - 配置 Redis 可持久化原有查询信息和永久收藏；弹幕缓存可通过 `COMMENT_CACHE_PERSIST` 写入 Redis 或本地二级缓存，搜索结果仍只保存在实例内存中
   - 本地和Docker部署支持实时保存缓存到文件（挂载.cache目录即可）
-- **部署支持**：支持本地运行、Docker 容器化、Vercel 一键部署、Netlify 一键部署、EdgeOne Makers 一键部署、Cloudflare 一键部署、Hugging Face Spaces部署和 Docker 一键启动。
+- **部署支持**：支持本地运行、Docker 容器化、Vercel 一键部署、Netlify 一键部署、EdgeOne Makers 一键部署、Cloudflare 一键部署、Hugging Face Spaces部署、Docker 一键启动、Forward/Rex 插件一键安装和 Loon 插件一键安装。
 - **续季首播年份兼容**：`POST /api/v2/match` 默认兼容 Plex / Sonarr 等文件名沿用整部剧首播年份的情况，例如 `Classroom of the Elite (2017) - S03E01` 对应第三季 `(2024)`。仅在原匹配流程全部失败后尝试，要求剧名或别名一致、季号一致、目标集有明确集号，且候选年份晚于文件名年份。支持 `S03`、`Season 3`、`3rd Season`、`第三季`、Unicode 罗马数字等季号；主标题与别名的明确季号有冲突时拒绝补偿，普通别名中的数字不作为季号。分集本身标明其他季或多个冲突季号时也会排除，不把重复平台链接或综艺上中下期当作新集。类型或标题中的电影、剧场版、特别篇、外传等标记不能借基础别名绕过；请求本身是“电影少女”等完整剧名且候选一致时不按标题关键词误排除。英文名需要源提供对应别名或使用现有中文翻译功能。不增加搜索或 AI 调用，也不会替换已有命中结果。
   - 多个不同年份的合格候选仍返回未匹配，确认歧义后立即停止扫描；接口详情中的候选数是停止前确认的数量，不代表全部结果。同一年份的多个源按现有平台和手动优选规则选择。补偿仅对目标季集生效，不扩展跨季顺延，不作用于第一季、显式季集映射目标或当前季有手动集数偏移的请求。歧义场景可通过 `AUTO_MATCH_MAPPING_TABLE` 指定目标剧名、年份和季集；年份不是作品唯一标识，单个新版候选或同年同名的不同版本仍不能完全排除误匹配。
 - **媒体库剧集文件名**：`POST /api/v2/match` 在中文翻译和源搜索之前，清理 `Title (2019) - S01E01`、`Title（2019） S01E01`、`Title - S01E01` 的末尾年份和独立分隔符。年份仍作为匹配条件保留；`The Office (US)`、`Dr. Stone`、`Spider-Man`、`86` 等剧名内容不删除，多年份歧义不猜测，电影和原点号命名不改。翻译关闭或失败时同样用干净标题搜索；`TITLE_NOISE_FILTER` 仍在翻译后执行。
@@ -210,7 +229,7 @@ LogVar 弹幕 API 服务器
    > 红果选集一致性只检查本地链接及源生成的集标题，不为校验刷新上游分集列表。分段缓存可保存已确认的 `hongguoEpisodeBinding`（剧集、视频 ID、集号），缓存命中和刷新沿用该身份，不受随后上游集号变化影响；本地明确错集仍拒绝，旧缓存缺少依据时仅告警并沿用已有 vid，不清空历史缓存。分段原有过期、范围及空弹幕刷新策略保持不变；未解析视频 ID 仍报错。红果五分钟分集缓存仅保存非空且全部解析完成的列表，空结果或部分解析失败不会阻止下一次请求恢复。
 
    > Forward 构建使用专用 Widget HTTP 适配器，共享 URL、查询参数和响应工具，不再带入服务端 HTTP 实现及 `pako`。GET/POST 原样透传宿主选项（包括编码、Base64/zlib 和重定向）；B 站搜索前缀检查在 Widget 完整下载后执行，不依赖 Node 流。所有现有源、OpenCC 简繁转换词典和爱奇艺 Brotli 解压均保留。
-   > 默认 `npm run build-forward-widget` 输出 UTF-8 压缩发布版，保留全局入口、元数据和业务日志，但会压缩代码并移除 `console` / `debugger`，不保留函数名和类名；`npm run build-forward-widget:debug` 输出可读且带脱敏回传的 debug 版。两版使用相同依赖裁剪，安装时仍只需对应的单个 `.js` 文件。构建打印最终字节数，并生成旁置 `.js.meta.json`（依赖图及 `finalBytes`，无需安装）；发布版超过 1,000,000 字节或包含外部模块导入时构建失败。此次基准由 1,503,801 字节缩至约 95 万字节（本次构建 946,989 字节），后续以实际构建输出为准。
+   > 默认 `npm run build-forward-widget` 输出 UTF-8 压缩发布版，保留全局入口、元数据和业务日志，但会压缩代码并移除 `console` / `debugger`，不保留函数名和类名；`npm run build-forward-widget:debug` 输出可读且带脱敏回传的 debug 版。两版使用相同依赖裁剪，安装时仍只需对应的单个 `.js` 文件。构建打印最终字节数，并生成旁置 `.js.meta.json`（依赖图及 `finalBytes`，无需安装）；发布版超过 5,000,000 字节（5 MB）或包含外部模块导入时构建失败；当前发布版约 100 万字节，后续以实际构建输出为准。
 
    > 运行结束后，`SUMMARY` 计数下方会分别列出成功源（PASS）、失败源（FAIL）和跳过源（SKIP），各组保持源选择顺序；空组显示“无”，无需回翻并行日志查找结果。
 
@@ -257,7 +276,11 @@ LogVar 弹幕 API 服务器
    - `GET http://{ip}:9321/87654321/api/logs`
    > 注意：TOKEN为默认87654321的情况下，可不带{TOKEN}请求，如`http://{ip}:9321/api/v2/search/anime?keyword=生万物`
 
-### Forward 真机调试
+## Forward/Rex 真机调试
+
+[![一键安装到 Rex](https://img.shields.io/badge/%E4%B8%80%E9%94%AE%E5%AE%89%E8%A3%85-Rex-000000?style=for-the-badge)](https://rexnow.tv/widget/?url=https://gist.githubusercontent.com/huangxd-/efef37c0c3d7962d44fc02926e911362/raw/logvar-danmu.js)
+
+正式版由 GitHub Actions 在 `main` 更新后自动构建并上传到分发 Gist，Forward 中直接用此地址安装/更新：`https://gist.githubusercontent.com/huangxd-/efef37c0c3d7962d44fc02926e911362/raw/logvar-danmu.js`
 
 在电脑上启动实时日志接收服务：
 
@@ -280,6 +303,42 @@ GET http://127.0.0.1:9321/87654321/api/logs
 ```
 
 服务端不会保存 trace session，也不提供回放接口。正式 bundle 不包含日志回传代码；Cookie、token 和 API key 会在上传前脱敏。日志回传失败不会影响弹幕主流程。
+
+## Loon 插件
+
+[![一键安装到 Loon](https://img.shields.io/badge/%E4%B8%80%E9%94%AE%E5%AE%89%E8%A3%85-Loon-0A84FF?style=for-the-badge)](https://www.nsloon.com/openloon/import?plugin=https://gist.githubusercontent.com/huangxd-/efef37c0c3d7962d44fc02926e911362/raw/danmu-loon.plugin)
+
+与 Forward 相同路线：`build-loon-plugin.js` 用 esbuild 直接打包原代码，构建期把 HTTP、持久化、handler 等模块替换为 `loon/` 下的 Loon 版实现，生成可在 Loon 中运行的插件。假域名 `danmu.loon` 的请求被脚本拦截，调用方把代理指向 iPhone 的 Loon 代理（需开启网络共享与 MITM 选项）后访问 `http://danmu.loon/<token>/` 即可，SenPlayer 等播放器同理。
+
+```bash
+npm run build-loon-plugin            # dist/danmu-loon.js + dist/danmu-loon.plugin
+npm run build-loon-plugin:no-ui      # 不含管理 UI，体积更小，API 不受影响
+npm run build-loon-plugin:debug      # 未压缩版，便于排查
+node build-loon-plugin.js --script-url <脚本托管地址>   # 插件壳子引用远程脚本（自动更新）
+```
+
+发布版由 GitHub Actions 在 `main` 更新后自动构建并上传到分发 Gist，Loon 中直接用此地址添加插件（壳子内引用同 Gist 的脚本，更新后自动拉取新版）：`https://gist.githubusercontent.com/huangxd-/efef37c0c3d7962d44fc02926e911362/raw/danmu-loon.plugin`
+
+插件参数：`token`（API 路径 token，强烈建议改掉默认值）、`adminToken`（管理 UI 与配置写入所需，留空则管理功能不可用）、`sources`（启用源，留空与 Docker 一致、默认 `douban,360,renren,hanjutv` 4 源；想多开在参数或管理 UI 里加，vod/custom/tmdb 还需另行配置上游或密钥）。管理 UI 在 `http://danmu.loon/<adminToken>/admin`（根路径亦可）；健康检查 `GET /ping`。收藏定时刷新由插件内每 6 小时的 cron 脚本执行到期项。
+
+使用方式：Loon 侧需开启 MITM（插件已声明 hostname `danmu.loon`）与脚本开关。本机播放器 API 地址填 `http://danmu.loon/<token>`（http 非 https，假域名无证书）。其他设备（局域网或 Tailscale）需先在 Loon 开启网络共享及共享里的 MITM 选项，设备把 HTTP 代理指向 iPhone 的局域网/Tailscale IP:7222 后访问同一地址；建议用 PAC 只把 `danmu.loon` 导向手机、其余直连，避免全部流量绕手机。手机需在线且 Loon 运行，锁屏久了脚本可能被系统回收、偶发几秒无响应。
+
+保留：全部源、search/match/bangumi/comment/segmentcomment/fongmi/extcomment、ASS/XML/JSON 及 dan-any Lite 文本格式、多源合并与合并规则、简繁转换、偏移、标题映射、Cookie 配置与 B 站扫码、收藏与定时刷新、本地弹幕（上传/列表/删除）、AI 验证、管理 UI 改配置（落 `$persistentStore` 即时生效，无需部署）、请求记录与接口追踪（容量内）。
+
+裁剪（Loon 脚本环境无文件系统与长驻进程）：Redis/Upstash/本地 Redis 与多实例共享、部署运维、Bangumi-Data 数据集、dan-any Full（WASM）与二进制导出格式（`bili.pb` 等，请求时明确报错不回退 JSON）、实时日志推送、代理服务、SSRF 的 DNS 解析与 IP 固定、服务端限流/IP 黑名单、gzip/zlib/brotli 压缩的本地弹幕文件解析。
+
+search/match 软截止（Loon 版专属，固定预算不可配置）：search 总预算 15 秒、match 总预算 20 秒、单源 search 截止 8 秒、单源分集处理截止 7 秒。超预算的慢源被舍弃、快源结果先交卷（可能漏慢源同名结果，如 dandan/maiduidui 在部分网络下会被舍弃）；预算内 HTTP 不重试、单次超时压到剩余预算。搜索/弹幕缓存默认与 Docker 一致为 3 分钟（`SEARCH_CACHE_MINUTES`/`COMMENT_CACHE_MINUTES` 可改）并跨脚本调用落 `$persistentStore`，热搜直接命中；有源被舍弃时新缓存有效期最多压到约 5 分钟。单次调用可用 `?loon_sources=bilibili,tencent` 临时覆盖启用源（单源排查用）；`GET /<token>/api/debug/loon-http-log` 返回上一请求的脱敏 HTTP 诊断与单源截止事件。
+
+降级与已知限制：
+
+- 持久化全部走 `$persistentStore` 并设有容量上限（收藏、缓存、本地弹幕等），超限时裁剪最旧数据或明确报错；官方未公布总容量上限。
+- `$httpClient` 只回已解码文本：GBK 等编码无法还原（如搜狐标题可能出现替换字符）；二进制请求体（如上传 `.pb` 本地弹幕）可能被宿主解码损坏。
+- `allow_redirects=false` 依赖宿主的 `auto-redirect` 选项，截 Location 的源（优酷、B 站短链、NipaPlay）需真机验证；B 站扫码的 Set-Cookie 捕获同样依赖宿主回传的响应头。
+- 取消信号只能让等待方提前放弃，底层请求仍会跑完；后台任务（落盘、AI 验证）只做有界等待，超时部分可能随脚本结束丢失。
+- SSRF 防护只做主机字符串校验，没有 Node 版的 DNS 解析与 IP 固定，域名解析到内网地址的情形拦不住；不要把 Loon 版当作与 Node 版等价的安全边界。
+- 宿主无真 AsyncLocalStorage，上下文隔离是单槽位近似：并发源的日志归属、追踪记录可能串台（不影响弹幕结果本身）。
+- 本地弹幕存储无并发索引锁：同一时刻并发上传/删除可能互相覆盖索引，单用户顺序操作无此问题。
+- 带 UI 构建约 1.9MB、无 UI 约 1.3MB，真机解析耗时与内存需实测；大弹幕响应经代理/Tailscale 传输可能较慢。
 
 ## 使用 Docker 运行
 1. **构建 Docker 镜像**：
@@ -538,8 +597,9 @@ API 支持返回 Bilibili 标准 XML 格式的弹幕数据，通过查询参数 
 | FAVORITE_REQUIRE_ADMIN | 【可选】收藏写入和管理接口是否必须使用 `ADMIN_TOKEN`，默认为 `false`。设为 `false` 时接受 `TOKEN` 或 `ADMIN_TOKEN`；自定义 `TOKEN` 必须在 URL 路径中显式携带，默认 `TOKEN=87654321` 时可省略。设为 `true` 时只接受已配置的 `ADMIN_TOKEN`。`GET /api/v2/favorite/list` 始终公开，无需 token。 |
 | LOCAL_DANMU_NOT_REQUIRE_ADMIN | 【可选】本地弹幕上传和删除是否无需 ADMIN 权限，默认为 `false`。普通 `TOKEN` 用户可查看已导入列表。设为 `false` 时仅 `ADMIN_TOKEN` 可上传和删除，非管理员点击“选择文件”或删除按钮会直接提示需要 ADMIN 权限；设为 `true` 时也允许普通 `TOKEN` 用户上传和删除。 |
 | RATE_LIMIT_MAX_REQUESTS    | 【可选】限流配置：1分钟内同一IP最大请求次数，默认为`3`，设置为`0`表示不限流       |
-| SOURCE_ORDER    | 【可选】源排序，用于按源对返回资源的排序（注意：先后顺序会影响自动匹配最终的返回），默认是`douban,360,renren,hanjutv`，表示douban数据排在最前，hanjutv数据排在最后，示例：`douban,renren`：只返回douban数据和renren数据，且douban数据靠前；当前可选择的源字段有 `360,vod,tmdb,douban,tencent,youku,iqiyi,imgo,bilibili,migu,sohu,leshi,xigua,maiduidui,aiyifan,hongguo,renren,hanjutv,dandan,bahamut,animeko,lanerc,5dm,custom,local`。`local` 表示已上传的本地弹幕，例如 `local,douban,360` 会将本地弹幕搜索结果排在前面。       |
-| MERGE_SOURCE_PAIRS    | 【可选】源合并配置，配置后将对应源合并同时一起获取弹幕返回，默认为空，格式是`源字段&源字段&源字段`，示例：`dandan&bahamut&animeko,renren&hanjutv,renren`， 允许多组、允许同时存在、允许多源，允许填单源表示保留原结果，一组中第一个为主源其余为副源，副源往主源合并，主源如果没有结果会轮替下一个作为主源循环，目前允许合并的源字段有`tencent,youku,iqiyi,imgo,bilibili,migu,sohu,leshi,xigua,maiduidui,aiyifan,hongguo,renren,hanjutv,dandan,bahamut,animeko,lanerc,5dm` |
+| SOURCE_ORDER    | 【可选】源排序，用于按源对返回资源的排序（注意：先后顺序会影响自动匹配最终的返回），默认是`douban,360,renren,hanjutv`，表示douban数据排在最前，hanjutv数据排在最后，示例：`douban,renren`：只返回douban数据和renren数据，且douban数据靠前；当前可选择的源字段有 `360,vod,tmdb,douban,tencent,youku,iqiyi,imgo,bilibili,migu,sohu,leshi,xigua,maiduidui,aiyifan,hongguo,dongmanguo,jcy,renren,hanjutv,dandan,bahamut,animeko,lanerc,5dm,custom,local`。`local` 表示已上传的本地弹幕，例如 `local,douban,360` 会将本地弹幕搜索结果排在前面。       |
+| SOURCE_CHANNELS    | 【可选】弹幕源请求通道与回退顺序，留空按各源默认顺序执行。格式：`源:通道1,通道2;源:通道1`，按顺序回退到首个返回有效结果的通道，示例：`bilibili:web,app,creator;youku:apk,cdn,web;iqiyi:br,z;tencent:json,pb;mango:web,opbarrage;aiyifan:app,web;xigua:main,backup;migu:web,app;renren:tv,mac,win,web`。其中 `bilibili:creator` 需 `BILIBILI_COOKIE` 含 `SESSDATA` 才会启用，`bilibili:app` 需 `BILIBILI_ACCESS_KEY`，`renren` 的配置顺序作用于弹幕接口回退（搜索/详情保留既有的分阶段编排：WIN 搜索别名、TV 详情未上线资源与平台健康路由），`renren:legacy` 作为旧网页域 `rrmj.plus` 的弹幕回退项。设备身份默认自动生成并落盘，可用 `MAIDUIDUI_DEVICE_IDENTITY` / `HONGGUO_DEVICE_IDENTITY` 以 JSON 覆盖。 |
+| MERGE_SOURCE_PAIRS    | 【可选】源合并配置，配置后将对应源合并同时一起获取弹幕返回，默认为空，格式是`源字段&源字段&源字段`，示例：`dandan&bahamut&animeko,renren&hanjutv,renren`， 允许多组、允许同时存在、允许多源，允许填单源表示保留原结果，一组中第一个为主源其余为副源，副源往主源合并，主源如果没有结果会轮替下一个作为主源循环，目前允许合并的源字段有`tencent,youku,iqiyi,imgo,bilibili,migu,sohu,leshi,xigua,maiduidui,aiyifan,hongguo,dongmanguo,jcy,renren,hanjutv,dandan,bahamut,animeko,lanerc,5dm` |
 | CUSTOM_MERGE_RULES | 【可选】合并映射表，用于自定义源合并行为，默认为空。<br>格式 1 (合并)：`副源剧名/S季数@来源 -> 主源剧名/S季数@来源 \| E副源集数>E主源集数`<br>格式 2 (阻断)：`副源剧名/S季数@来源 × 主源剧名/S季数@来源`<br>说明：`[/S季数]` 与 `[\|路由规则]` 为可选项，留空则交由程序判断。多个规则用分号隔开，多段路由用逗号分隔。<br>示例：<br>1. 常规合并：`天气之子@bilibili -> 天气之子@dandan`<br>2. 多集路由：`我推的孩子/S01@bahamut -> 我推的孩子/S03@dandan \| E25~E35>E25~E35`<br>3. 阻断合并：`辉夜大小姐想让我告白？～天才们的恋爱头脑战～(2020)@bilibili × 辉夜大小姐想让我告白～天才们的恋爱头脑战～ OVA(2021)【OVA】@dandan` |
 | OTHER_SERVER   | 【可选】兜底第三方弹幕服务器，不填默认为`https://api.danmu.icu`，其他可选：`https://fc.lyz05.cn`，`https://dmku.hls.one`，`https://se.678.ooo`，`https://danmu.56uxi.com`，`https://dm.lxlad.com`       |
 | CUSTOM_SOURCE_API_URL   | 【可选】自定义弹幕源API地址，默认为空，配置后还需在SOURCE_ORDER添加custom源       |
@@ -547,13 +607,17 @@ API 支持返回 Bilibili 标准 XML 格式的弹幕数据，通过查询参数 
 | VOD_RETURN_MODE      | 【可选】VOD返回模式，可选值：`all`（返回所有站点结果）、`fastest`（只返回最快的站点结果），默认为`fastest`。当配置多个VOD站点时，`all`模式会返回所有站点的结果（结果较多），`fastest`模式只返回首先响应成功的站点结果（结果较少，避免重复）       |
 | VOD_REQUEST_TIMEOUT      | 【可选】VOD服务器单个请求超时时间（毫秒），防止慢速或失效的采集站阻塞搜索，默认为`10000`（10秒），建议值：`5000-15000`。由于`fastest`模式只返回最快响应的站点，可以设置较大的超时时间给慢速站点更多机会       |
 | BILIBILI_COOKIE      | 【可选】b站cookie（填入后能抓取完整弹幕和启用港澳台App接口），如 `buvid3=E2BCA ... eao6; theme-avatar-tip-show=SHOWED`，请自行通过浏览器或抓包工具抓取，热心网友测试后，弹幕获取实际最少只需取 `SESSDATA=xxxx` 字段，但如果需要使用港澳台区域稳定的App搜索接口还需要`bili_jct=xxxx`或`access_key=xxxx` 字段，不知道怎么获取cookie的，可以从工具 [cookie-butler](https://cookie-butler.do-u.me) 获取    |
+| BILIBILI_ACCESS_KEY      | 【可选】B站 App access_key，用于 App 弹幕通道 `x/v2/dm/list/seg.so`（`SOURCE_CHANNELS=bilibili:app` 时生效）；creator 通道则需 `BILIBILI_COOKIE` 含 `SESSDATA`       |
 | DOUBAN_COOKIE      | 【可选】豆瓣cookie，用于豆瓣相关接口请求，配置后可降低豆瓣接口风控影响，提升搜索/详情获取的稳定性。填写浏览器中已登录豆瓣后的完整 Cookie 字符串即可，格式示例：`bid=xxxx; ll="118282"; ...`。如遇到豆瓣搜索不稳定、返回异常或频繁验证，建议优先补充该变量       |
 | YOUKU_CONCURRENCY    | 【可选】youku弹幕请求并发数，用于加快youku弹幕请求速度，不填默认为`8`，最高`16`       |
 | TENCENT_CONCURRENCY    | 【可选】tencent弹幕分片请求并发数，用于防止长视频整集弹幕一次性发起过多上游请求，不填默认为`100`，最高`200`       |
 | IQIYI_CONCURRENCY    | 【可选】iqiyi弹幕分片请求并发数，用于防止长视频整集弹幕一次性发起过多上游请求，不填默认为`100`，最高`200`       |
 | DANDANPLAY_ACCOUNT      | 【可选】弹弹play账号（dandan 源使用）。与密码同时填写后开启 [NipaPlay](https://github.com/AimesSoft/NipaPlay-Reload) 中转弹弹play辅助服务，使用 NipaPlay 获取弹幕与兜底，解决默认服务端无弹幕与更新缓慢的问题，并开启弹弹聚合弹幕实时拉取功能（实时拉取注意：需先开启对应源；指向的平台视频若已下架将无法获取；含巴哈姆特平台时需确保能够连通巴哈）       |
 | DANDANPLAY_PASSWORD      | 【可选】弹弹play密码（dandan 源使用），与账号同时填写后开启 [NipaPlay](https://github.com/AimesSoft/NipaPlay-Reload) 中转弹弹play辅助服务（UI 配置页提供连通性测试）       |
-| PLATFORM_ORDER    | 【可选】自动匹配优选平台，按顺序优先返回指定平台弹幕，默认为空，即返回第一个满足条件的平台，示例：`bilibili1,qq`，表示如果有b站的播放源，则优先返回b站的弹幕，否则就返回腾讯的弹幕，两者都没有，则返回第一个满足条件的平台，当配置合并平台的时候为指定期望的合并源；当前可选择的平台字段有 `qiyi, bilibili1, imgo, youku, qq, migu, sohu, leshi, xigua, maiduidui, aiyifan, hongguo, renren, hanjutv, dandan, bahamut, animeko, lanerc, 5dm, custom`  |
+| HONGGUO_DEVICE_IDENTITY      | 【可选】红果短剧设备身份 JSON 覆盖（默认自动生成并落盘），格式：`{"deviceId":"...","iid":"...","cdid":"...","openudid":"..."}`       |
+| MAIDUIDUI_DEVICE_IDENTITY      | 【可选】埋堆堆设备身份 JSON 覆盖（默认自动生成并落盘），格式：`{"deviceNum":"..."}`       |
+| MAIDUIDUI_WEB_TOKEN      | 【可选】埋堆堆网页登录态 `webToken`（Cookie `wtkofmdd`，需真实登录获取，填写后按官方带 token 签名启用网页搜索通道，不可自动生成）       |
+| PLATFORM_ORDER    | 【可选】自动匹配优选平台，按顺序优先返回指定平台弹幕，默认为空，即返回第一个满足条件的平台，示例：`bilibili1,qq`，表示如果有b站的播放源，则优先返回b站的弹幕，否则就返回腾讯的弹幕，两者都没有，则返回第一个满足条件的平台，当配置合并平台的时候为指定期望的合并源；当前可选择的平台字段有 `qiyi, bilibili1, imgo, youku, qq, migu, sohu, leshi, xigua, maiduidui, aiyifan, hongguo, dongmanguo, jcy, renren, hanjutv, dandan, bahamut, animeko, lanerc, 5dm, custom`  |
 | TITLE_PLATFORM_MAP | 【可选】只为指定剧优选来源，适用于该剧各季。例如 `宝珠->imgo;航海王->dandan&bilibili1`：播放《宝珠》优先芒果；若芒果缺第 2 集、腾讯有第 2 集，播放第 2 集时选腾讯，不会用芒果第 3 集代替。未配置的剧保持原有匹配和返回顺序。按播放器请求的完整剧名识别；启用 `TITLE_TO_CHINESE` 时仍按翻译前的剧名配置。缩短的搜索词、映射目标和搜索结果不会触发另一部剧的规则。若播放器使用别名，需要为该别名单独配置。系统设置的「匹配配置」可选择平台或已配置的合并组合。`/api/v2/match` 中季集映射指定的平台、请求的 `@平台` 优先于本表，本表优先于 `PLATFORM_ORDER`。搜索、分集、详情和 FongMi 优先展示该剧的指定来源；电影按实际链接选择首选来源。不会启用新源或强制合并。 |
 | TITLE_NOISE_FILTER    | 【可选】剧名杂音清理规则，按正则表达式清理搜索与匹配阶段的剧名杂音词（如`百花杀（真彩）`→`百花杀`），默认值如下，设为空值可禁用      |
 | ANIME_TITLE_SIMPLIFIED    | 【可选】是否在搜索时将繁体剧名标题自动转换为简体，适用于繁体标题搜索，默认值：false（不转换），可选值：`true`、`false`       |
@@ -600,6 +664,8 @@ API 支持返回 Bilibili 标准 XML 格式的弹幕数据，通过查询参数 
 | ASS_SIDE_MARGIN | 【可选】ASS 左右留白，默认`2`，范围`0-20`，随分辨率等比缩放 |
 | ASS_OPACITY | 【可选】ASS 不透明度百分比，默认`100`，范围`0-100` |
 | ASS_DISPLAY_AREA | 【可选】ASS 滚动弹幕可用高度百分比，默认`40`，范围`10-100`，不影响底部弹幕贴底（底部保留按分辨率缩放的 60px 字幕安全边距） |
+| ASS_TOP_AREA | 【可选】ASS 顶部弹幕可用高度百分比，默认`0`表示跟随 `ASS_DISPLAY_AREA`，范围`0-100`；设为`100`时顶部固定弹幕占满画布并挤掉底部弹幕 |
+| ASS_BOTTOM_IGNORE_RESERVE | 【可选】ASS 底部弹幕忽略底部字幕安全边距并贴到画布底边，默认`false` |
 | ASS_SCROLL_DURATION | 【可选】ASS 滚动弹幕时长，默认`10`秒，范围`1-30` |
 | ASS_STATIC_DURATION | 【可选】ASS 顶部/底部弹幕时长，默认`5`秒，范围`1-30` |
 | DANMU_PUSH_URL    | 【可选】弹幕推送地址，示例 `http://127.0.0.1:9978/action?do=refresh&type=danmaku&path=`       |
@@ -742,6 +808,8 @@ npm run watermark:verify -- --secret '你的密钥' --resource 'comment:10001' -
 | maiduidui| maiduidui |
 | aiyifan  | aiyifan |
 | hongguo  | hongguo |
+| dongmanguo  | dongmanguo |
+| jcy  | jcy |
 | renren   | renren |
 | hanjutv  | hanjutv |
 | bahamut  | bahamut |
@@ -759,7 +827,7 @@ npm run watermark:verify -- --secret '你的密钥' --resource 'comment:10001' -
 ├── .github/
 │   └── workflows/
 │       ├── docker-image.yml     # Docker 镜像构建与推送
-│       ├── pr_agent.yml         # PR Agent 自动审查
+│       ├── pr_agent.yml         # PR Agent 评论手动触发
 │       ├── sync_fork.yml        # Fork 仓库自动同步
 │       └── sync_hf.yml          # Hugging Face Space 同步
 ├── build-forward-widget.js     # 构建forward弹幕插件脚本
@@ -819,6 +887,8 @@ npm run watermark:verify -- --secret '你的密钥' --resource 'comment:10001' -
 │   │   ├── douban.js           # 豆瓣源
 │   │   ├── hanjutv.js          # 韩剧TV源
 │   │   ├── hongguo.js          # 红果短剧源
+│   │   ├── dongmanguo.js       # 动漫共和国源
+│   │   ├── jcy.js              # 囧次元源
 │   │   ├── iqiyi.js            # 爱奇艺源
 │   │   ├── kan360.js           # 360看源
 │   │   ├── leshi.js            # 乐视视频源
@@ -967,6 +1037,8 @@ npm run watermark:verify -- --secret '你的密钥' --resource 'comment:10001' -
 - 开源项目 [bangumi-data](https://github.com/bangumi-data/bangumi-data) 提供的平台动画元数据
 
 - 开源项目 [Bangumi-syncer](https://github.com/SanaeMio/Bangumi-syncer) 提供的 UI 灵感
+
+- 开源项目 [dan-any](https://github.com/ani-uni/dan-any) 提供的弹幕格式转换工具
 
 ### 贡献者
 <a href="https://github.com/huangxd-/danmu_api/graphs/contributors">

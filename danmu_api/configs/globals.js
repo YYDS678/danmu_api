@@ -5,6 +5,13 @@ import { detectRuntimePlatformProfile } from '../utils/http-shared-ssrf.js';
 
 const TRAILING_RELEASE_YEAR_PATTERN = /(?:\s*[（(]\s*(?:19|20)\d{2}\s*[)）]|\s*[\[［]\s*(?:19|20)\d{2}\s*[\]］]|\s*【\s*(?:19|20)\d{2}\s*】)\s*$/;
 
+// 本地部署平台：配置落本机、即时生效、无云部署 API（Node/Docker 与 Loon 插件）。
+// 新增本地类平台只改这里，system-api/favorite-api/UI 判断统一走此口径
+// （UI 静态 JS 无法 import，systemsettings.js 内有同名实现需同步）。
+export function isLocalDeployPlatform(platform = Globals.deployPlatform) {
+  return ['node', 'loon'].includes(String(platform || '').toLowerCase());
+}
+
 function stripTrailingReleaseYear(value) {
   return String(value || '').replace(TRAILING_RELEASE_YEAR_PATTERN, '').trim();
 }
@@ -22,7 +29,7 @@ export const Globals = {
   accessedEnvVars: {},
 
   // 静态常量
-  VERSION: '1.22.5',
+  VERSION: '1.23.0',
   MAX_LOGS: 1000, // 日志存储，最多保存 1000 行
   MAX_RECORDS: 100, // 请求记录最大数量
 

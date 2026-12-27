@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createRequire } from 'node:module';
-import { brotliDecompressSync, gunzipSync, inflateSync } from 'node:zlib';
+import { promisify } from 'node:util';
+import { brotliDecompress, gunzip, inflate, inflateRaw } from 'node:zlib';
 import { adapterCatalog, FORMAT_ALIASES } from '@dan-uni/dan-any/adapters/catalog';
 import { detectLiteSync, importLiteSync } from '@dan-uni/dan-any/lite/adapters/all';
 import {
@@ -14,11 +15,22 @@ import {
   isMemoryUnderPressure as probeMemoryUnderPressure,
 } from '@dan-uni/dan-any/runtime';
 import { log } from './log-util.js';
+import {
+  commentsToLiteRecords,
+  looksLikeUtf16,
+  mapNormalizedItem,
+  placementToMode,
+  resolveAssParams,
+  sanitizeXmlComment,
+} from './dan-any-shared.js';
 import { runWithTrace } from './pipeline-trace.js';
 
 const DDPLAY_ADAPTER_ID = 'dan_any.adapter.ddplay-json';
 const BILI_XML_ADAPTER_ID = 'dan_any.adapter.bili-xml';
 const ASS_ADAPTER_ID = 'dan_any.adapter.generic-ass';
+const BINARY_ADAPTER_IDS = new Set(
+  adapterCatalog.filter(entry => entry.payloadKind === 'binary').map(entry => entry.adapterId)
+);
 const TIMELINE_PLUGIN_ID = 'dan_any.plugin.timeline';
 const NATIVE_DOWNGRADE_PLUGIN_ID = 'dan_any.plugin.native-downgrade';
 const WEIGHT_FORMULA_PLUGIN_ID = 'dan_any.plugin.weight-formula';
@@ -243,6 +255,7 @@ function estimateDanAnyCommentCount(input, options = {}) {
   if (Number.isFinite(explicitCount) && explicitCount >= 0) return Math.trunc(explicitCount);
   if (Array.isArray(input)) return input.length;
   if (input === null || input === undefined) return 0;
+  if (input instanceof Uint8Array) return null;
   if (typeof input !== 'object' && typeof input !== 'string') return null;
 
   let maxArrayLength = 0;
@@ -774,52 +787,10 @@ async function applyNativeDowngradeIfNeeded(runtime, bundleBytes, modeOverride) 
   return resp?.outputBundle?.length ? resp.outputBundle : bundleBytes;
 }
 
-function placementToMode(placement) {
-  if (placement === 4) return 4;
-  if (placement === 3) return 5;
-  if (placement === 2) return 6;
-  return 1;
-}
-
 function formatGradientColorV2(gradient) {
   const stops = gradient?.stops;
   if (!Array.isArray(stops) || stops.length < 2) return undefined;
   return stops.map(stop => (stop.colorArgb >>> 0) & 0xFFFFFF).join(',');
-}
-
-function mapNormalizedItem({
-  record,
-  data,
-  positionMs,
-  mode,
-  color,
-  text,
-  like,
-  colorV2,
-  index,
-  platformTag,
-  sourceLabel,
-  formatTime,
-  rawRecordMapper,
-}) {
-  const time = positionMs / 1000;
-  if (rawRecordMapper) {
-    return rawRecordMapper({ record, data, positionMs, time, mode, color, text, like, colorV2, index });
-  }
-  const numericId = Number(record.id);
-  const cid = record.id && Number.isSafeInteger(numericId) ? numericId : (record.id || `${time}-${index}`);
-  const formattedTime = formatTime ? formatTime(time) : time.toFixed(2);
-  const tag = sourceLabel || platformTag;
-  const p = tag ? `${formattedTime},${mode},${color},[${tag}]` : `${formattedTime},${mode},${color}`;
-  return {
-    cid,
-    p,
-    m: text,
-    t: time,
-    ...(like !== undefined ? { like } : {}),
-    ...(colorV2 !== undefined ? { color_v2: colorV2 } : {}),
-    ...(sourceLabel !== undefined ? { _sourceLabel: sourceLabel } : {}),
-  };
 }
 
 async function importSourceDanAnyLite(adapterId, input, options) {
@@ -842,7 +813,20 @@ async function importSourceDanAnyLite(adapterId, input, options) {
   if (isObjectInput) {
     records = lite.importObject(input, adapterId);
   } else {
-    records = lite.import(input, adapterId);
+    let importInput = input;
+    if (input instanceof Uint8Array) {
+      const binary = BINARY_ADAPTER_IDS.has(adapterId) || /\.(?:pb|binpb|sqlite|db)$/i.test(options.filename || '');
+      const normalized = await normalizeDanAnyLiteInput(input, options.filename || '', {
+        binary,
+        codecHint: options.codecHint || '',
+        forcedLite: true,
+      });
+      if (normalized === null && detectDanAnyCodecHint(input, options.filename || '', options.codecHint || '')) return [];
+      importInput = typeof normalized === 'string'
+        ? new TextEncoder().encode(normalized)
+        : normalized || input;
+    }
+    records = lite.import(importInput, adapterId);
   }
 
   const adOffset = Number.isFinite(adDurationMs) && adDurationMs > 0 ? Math.trunc(adDurationMs) : 0;
@@ -888,6 +872,23 @@ async function importSourceDanAnyLite(adapterId, input, options) {
   }
 
   return typeof postProcess === 'function' ? postProcess(results) : results;
+}
+
+export async function assertDanAnyChannelConformity(adapterId, payload, { label = '' } = {}) {
+  if (payload === null || payload === undefined) return null;
+  let parsed;
+  try {
+    parsed = await withDanAnyDirectCaptureSuppressed(() =>
+      importSourceDanAny(adapterId, payload, { mode: 'lite' })
+    );
+  } catch (error) {
+    throw new Error(`${label || adapterId} dan-any 未发现符合项: ${error?.message || error}`, { cause: error });
+  }
+  if (parsed === null) return null;
+  if (!Array.isArray(parsed) || parsed.length === 0) {
+    throw new Error(`${label || adapterId} dan-any 未发现符合项`);
+  }
+  return parsed;
 }
 
 export async function importSourceDanAny(adapterId, input, options = {}) {
@@ -939,14 +940,18 @@ export async function importSourceDanAny(adapterId, input, options = {}) {
   const payload = typeof input === 'string' || input instanceof Uint8Array
     ? input
     : JSON.stringify(input);
-  if (typeof payload === 'string' && !payload.trim()) return [];
-  if (payload instanceof Uint8Array && payload.length === 0) return [];
+  const importOpts = {};
+  if (options.filename) importOpts.filename = options.filename;
+  if (payload instanceof Uint8Array) {
+    const hint = detectDanAnyCodecHint(payload, options.filename || '', options.codecHint || '');
+    if (hint && hint !== 'NONE') importOpts.codecHint = hint.toLowerCase();
+  }
 
   const runtime = await getRuntime();
   const { pkg, client, timelinePb, weightFormulaPb } = runtime;
   await runtime.ensureAdapter(adapterId);
 
-  let bundleBytes = await client.importBytes(payload, adapterId);
+  let bundleBytes = await client.importBytes(payload, adapterId, importOpts);
   const steps = [];
   const downgradeStep = await buildNativeDowngradeStep(runtime, bundleBytes);
   if (downgradeStep) steps.push(downgradeStep);
@@ -1028,47 +1033,109 @@ export async function importSourceDanAny(adapterId, input, options = {}) {
   return typeof postProcess === 'function' ? postProcess(results) : results;
 }
 
-function looksLikeUtf16(bytes, littleEndian) {
-  const n = bytes.length;
-  if (n < 4 || n % 2 !== 0) return false;
-  const limit = Math.min(n, 512);
-  const pairs = limit / 2;
-  let asciiText = 0;
-  let lowNul = 0;
-  for (let i = 0; i < limit; i += 2) {
-    const u = littleEndian ? (bytes[i] | (bytes[i + 1] << 8)) : ((bytes[i] << 8) | bytes[i + 1]);
-    if (u === 0 || u === 0xFFFE || u === 0xFFFF) return false;
-    if (u < 0x20 && u !== 0x09 && u !== 0x0A && u !== 0x0D) return false;
-    if (u >= 0xD800 && u <= 0xDBFF) {
-      if (i + 2 < limit) {
-        const next = littleEndian
-          ? (bytes[i + 2] | (bytes[i + 3] << 8))
-          : ((bytes[i + 2] << 8) | bytes[i + 3]);
-        if (next < 0xDC00 || next > 0xDFFF) return false;
-        i += 2;
-        continue;
-      }
-      if (limit === n) return false;
-    } else if (u >= 0xDC00 && u <= 0xDFFF) return false;
-    if (u === 0x09 || u === 0x0A || u === 0x0D || (u >= 0x20 && u <= 0x7E)) asciiText++;
-    else if ((u & 0xFF) === 0) lowNul++;
+const MAX_DAN_ANY_DECOMPRESSED_BYTES = 64 * 1024 * 1024;
+
+function looksLikePlaintextDanmaku(bytes) {
+  const offset = bytes.length >= 3 && bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF ? 3 : 0;
+  const limit = Math.min(bytes.length, offset + 512);
+  let leading = 0;
+  let printable = 0;
+  for (let i = offset; i < limit; i++) {
+    const b = bytes[i];
+    if (b === 0) return false;
+    if (b === 0x09 || b === 0x0A || b === 0x0D || (b >= 0x20 && b <= 0x7E) || b >= 0x80) printable++;
+    else return false;
+    if (!leading && b !== 0x20 && b !== 0x09 && b !== 0x0A && b !== 0x0D) leading = b;
   }
-  return asciiText >= 4 && asciiText * 4 >= pairs && asciiText > lowNul * 2;
+  return printable * 10 >= (limit - offset) * 9
+    && (leading === 0x3C || leading === 0x7B || leading === 0x5B || (leading >= 0x41 && leading <= 0x7A));
 }
 
-function normalizeDanAnyLiteInput(input, filename = '') {
-  let bytes = input instanceof Uint8Array ? input : Buffer.from(String(input), 'utf8');
+/** 低配设备、显式 Lite 或 dual-track 前台 Lite 会话用 node:zlib 直接解压，避免预热 Full/WASM。 */
+function shouldUseNodeZlib() {
+  return getActiveDanAnyMode() === 'lite'
+    || resolveEffectiveDanAnyMode() === 'lite'
+    || getHostResourceProfile()?.tier === 'constrained';
+}
+
+const asyncGunzip = promisify(gunzip);
+const asyncInflate = promisify(inflate);
+const asyncInflateRaw = promisify(inflateRaw);
+const asyncBrotliDecompress = promisify(brotliDecompress);
+
+const VALID_DAN_ANY_CODEC_HINTS = new Set(['GZIP', 'ZLIB', 'DEFLATE', 'BROTLI', 'NONE']);
+const ZLIB_DECOMPRESS_OPTIONS = { maxOutputLength: MAX_DAN_ANY_DECOMPRESSED_BYTES };
+
+async function decompressNodeZlib(bytes, codecHint) {
+  if (!codecHint || codecHint === 'NONE') return bytes;
   try {
-    if (bytes.length >= 2 && bytes[0] === 0x1F && bytes[1] === 0x8B) {
-      bytes = gunzipSync(bytes);
-    } else if (bytes.length >= 2 && bytes[0] === 0x78 && [0x01, 0x5E, 0x9C, 0xDA].includes(bytes[1])) {
-      bytes = inflateSync(bytes);
-    } else if (filename.toLowerCase().endsWith('.br') || (bytes.length >= 1 && (bytes[0] & 0x0F) === 0x0B)) {
-      bytes = brotliDecompressSync(bytes);
+    switch (codecHint) {
+      case 'GZIP': return await asyncGunzip(bytes, ZLIB_DECOMPRESS_OPTIONS);
+      case 'ZLIB': return await asyncInflate(bytes, ZLIB_DECOMPRESS_OPTIONS);
+      case 'DEFLATE': return await asyncInflateRaw(bytes, ZLIB_DECOMPRESS_OPTIONS);
+      case 'BROTLI': return await asyncBrotliDecompress(bytes, ZLIB_DECOMPRESS_OPTIONS);
+      default: return bytes;
     }
-  } catch {
-    return null;
+  } catch (error) {
+    log('warn', `[system] [dan-any] node:zlib 弹幕流解压失败: ${error?.message || error}`);
+    return looksLikePlaintextDanmaku(bytes) ? bytes : null;
   }
+}
+
+function detectDanAnyCodecHint(bytes, filename = '', explicitHint = '') {
+  const normalized = typeof explicitHint === 'string' ? explicitHint.toUpperCase() : '';
+  if (VALID_DAN_ANY_CODEC_HINTS.has(normalized)) return normalized;
+  if (bytes.length >= 2 && bytes[0] === 0x1F && bytes[1] === 0x8B) return 'GZIP';
+  if (bytes.length >= 2 && bytes[0] === 0x78 && [0x01, 0x5E, 0x9C, 0xDA].includes(bytes[1])) return 'ZLIB';
+  if (filename.split(/[?#]/)[0].toLowerCase().endsWith('.br')) return 'BROTLI';
+  return '';
+}
+
+/** 解压弹幕流；brotli / raw deflate 需提供 filename 或 codecHint。 */
+export async function decompressDanAnyBytes(input, { filename = '', codecHint = '', preferNodeZlib = false } = {}) {
+  if (!(input instanceof Uint8Array) || input.length === 0) return null;
+  const hint = detectDanAnyCodecHint(input, filename, codecHint);
+  if (preferNodeZlib || shouldUseNodeZlib()) return await decompressNodeZlib(input, hint);
+  if (hint === 'NONE') return input;
+  try {
+    const runtime = await getRuntime();
+    const { pkg, client } = runtime;
+    const codecNames = pkg.parser.Codec;
+    const resolvedCodec = typeof hint === 'string' ? codecNames[hint] : undefined;
+    const codec = typeof resolvedCodec === 'number' && resolvedCodec !== codecNames.UNKNOWN ? resolvedCodec : undefined;
+    const request = pkg.create(pkg.RequestSchema, {
+      payload: {
+        case: 'normalizeInput',
+        value: pkg.create(pkg.NormalizeInputRequestSchema, {
+          data: input,
+          filename,
+          codecHint: codec,
+          decodeTextEncoding: false,
+        }),
+      },
+    });
+    const response = pkg.fromBinary(pkg.ResponseSchema, client.process(pkg.toBinary(pkg.RequestSchema, request)));
+    if (response?.payload?.case !== 'normalizeInput') return null;
+    const data = response.payload.value?.data;
+    return data instanceof Uint8Array && data.length > 0 ? data : null;
+  } catch (error) {
+    log('warn', `[system] [dan-any] 弹幕流解压失败: ${error?.message || error}`);
+    return looksLikePlaintextDanmaku(input) ? input : null;
+  }
+}
+
+async function normalizeDanAnyLiteInput(input, filename = '', { binary = false, codecHint = '', forcedLite = false } = {}) {
+  if (!forcedLite && /\.(?:ass|ssa)$/i.test(filename.split(/[?#]/)[0])) return null;
+  let bytes = input instanceof Uint8Array ? input : Buffer.from(String(input), 'utf8');
+  if (input instanceof Uint8Array) {
+    const hint = detectDanAnyCodecHint(bytes, filename, codecHint);
+    if (hint && hint !== 'NONE') {
+      const normalized = await decompressNodeZlib(bytes, hint);
+      if (!normalized) return null;
+      bytes = normalized;
+    }
+  }
+  if (binary) return bytes;
   if (bytes.length >= 3 && bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF) return bytes.subarray(3);
   if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) return new TextDecoder('utf-16le').decode(bytes.subarray(2));
   if (bytes.length >= 2 && bytes[0] === 0xFE && bytes[1] === 0xFF) return new TextDecoder('utf-16be').decode(bytes.subarray(2));
@@ -1083,7 +1150,18 @@ export async function parseDanAny(input, options = {}) {
     ...(filename ? { filename } : {}),
     ...(contentType ? { contentType } : {}),
   };
-  const liteInput = normalizeDanAnyLiteInput(input, filename);
+  if (input instanceof Uint8Array) {
+    const hint = detectDanAnyCodecHint(input, filename, options.codecHint || '');
+    if (hint && hint !== 'NONE') detectOpts.codecHint = hint.toLowerCase();
+  }
+  const forcedLite = resolveEffectiveDanAnyMode() === 'lite' || getActiveDanAnyMode() === 'lite';
+  const binary = BINARY_ADAPTER_IDS.has(detectLiteSync(input, detectOpts) || '')
+    || /\.(?:pb|binpb|sqlite|db)$/i.test(filename.split(/[?#]/)[0]);
+  const liteInput = await normalizeDanAnyLiteInput(input, filename, {
+    binary,
+    codecHint: options.codecHint || '',
+    forcedLite,
+  });
   if (liteInput !== null) {
     try {
       const adapterId = detectLiteSync(liteInput, detectOpts);
@@ -1101,12 +1179,14 @@ export async function parseDanAny(input, options = {}) {
         }
         const entry = ADAPTER_BY_ID.get(adapterId);
         const format = entry ? entry.shortFormat : adapterId.replace(/^dan_any\.adapter\./, '');
-        return { adapterId, format, comments };
+        if (comments.length > 0) return { adapterId, format, comments };
+        if (forcedLite) return { adapterId, format, comments };
       }
     } catch (error) {
       log('warn', `[system] [dan-any] Lite 解析失败，回退 Full: ${error?.message || error}`);
     }
   }
+  if (forcedLite) return null;
 
   const runtime = await getRuntime();
   const { client } = runtime;
@@ -1146,121 +1226,6 @@ export async function parseDanAny(input, options = {}) {
   return { adapterId, format, comments };
 }
 
-const ASS_RESOLUTIONS = {
-  '720p': { width: 1280, height: 720 },
-  '1080p': { width: 1920, height: 1080 },
-  '4k': { width: 3840, height: 2160 },
-};
-const ASS_BASE_HEIGHT = 1080;
-const ASS_BOTTOM_RESERVE_PX = 60;
-
-function resolveAssParams(envs) {
-  const number = (key, fallback, min, max) => {
-    const raw = envs[key];
-    if (raw == null || String(raw).trim() === '') return fallback;
-    const value = Number(raw);
-    if (Number.isFinite(value) && value >= min && value <= max) return value;
-    log('warn', `[system] [ass] Invalid ${key}; using ${fallback}`);
-    return fallback;
-  };
-  const boolean = (key, fallback) => {
-    const raw = envs[key];
-    if (raw == null || String(raw).trim() === '') return fallback;
-    const text = String(raw).trim().toLowerCase();
-    if (['true', '1', 'yes', 'on'].includes(text)) return true;
-    if (['false', '0', 'no', 'off'].includes(text)) return false;
-    log('warn', `[system] [ass] Invalid ${key}; using ${fallback}`);
-    return fallback;
-  };
-  const resolutionKey = String(envs.assResolution ?? '').trim().toLowerCase();
-  const resolution = ASS_RESOLUTIONS[resolutionKey];
-  if (!resolution && resolutionKey) {
-    log('warn', `[system] [ass] Invalid ASS_RESOLUTION "${envs.assResolution}"; using 1080p`);
-  }
-  const { width: playResX, height: playResY } = resolution || ASS_RESOLUTIONS['1080p'];
-  const fontSize = number('assFontSize', 40, 12, 96);
-  const outline = Math.max(0, number('assOutline', 2, 0, 10));
-  const lineGap = Math.max(0, number('assLineGap', 2, 0, 20));
-  const sideMargin = Math.max(0, number('assSideMargin', 2, 0, 20));
-  const fontName = String(envs.assFontName ?? '').replace(/[,\r\n]/g, ' ').trim() || 'Microsoft YaHei';
-  const opacity = Math.round(number('assOpacity', 100, 0, 100));
-  const displayArea = number('assDisplayArea', 40, 10, 100);
-  const scrollArea = displayArea / 100;
-  const scrollTimeMs = Math.round(number('assScrollDuration', 10, 1, 30) * 1000);
-  const fixTimeMs = Math.round(number('assStaticDuration', 5, 1, 30) * 1000);
-  const bold = boolean('assBold', false);
-
-  return {
-    playResX,
-    playResY,
-    referenceHeight: ASS_BASE_HEIGHT,
-    fontName,
-    fontSize,
-    outline,
-    lineGap,
-    sideMargin,
-    opacity,
-    scrollArea,
-    bottomReservePx: ASS_BOTTOM_RESERVE_PX,
-    scrollTimeMs,
-    fixTimeMs,
-    bold,
-  };
-}
-
-function commentsToLiteRecords(comments, { forAss = false } = {}) {
-  const records = [];
-  for (let i = 0; i < comments.length; i++) {
-    const comment = comments[i];
-    if (!comment || typeof comment !== 'object') continue;
-    const parts = String(comment.p ?? '').split(',');
-    const rawTime = comment.t ?? parts[0];
-    const time = Number(rawTime);
-    const rawMode = Number(parts[1]);
-    let text = String(comment.m ?? '');
-    if (forAss) {
-      text = text.replace(/[\x00-\x1F\x7F]/g, ' ');
-      if (String(rawTime).trim() === '' || !Number.isFinite(time) || time < 0 || ![1, 4, 5].includes(rawMode) || !text.trim()) {
-        continue;
-      }
-    } else if (!Number.isFinite(time) || time < 0) {
-      continue;
-    }
-
-    const placement = rawMode === 4 ? 4 : rawMode === 5 ? 3 : rawMode === 6 ? 2 : 1;
-    const color = Number(parts[2]);
-    let colorRgb = Number.isInteger(color) && color >= 0 && color <= 0xFFFFFF ? color : 0xFFFFFF;
-    let gradientStops = [];
-    if (typeof comment.color_v2 === 'string' && comment.color_v2.includes(',')) {
-      const stops = comment.color_v2.split(',');
-      gradientStops = stops.map(value => Number(value.trim()))
-        .filter(value => Number.isInteger(value) && value >= 0 && value <= 0xFFFFFF);
-      if (gradientStops.length >= 2) colorRgb = gradientStops[0];
-    }
-    const gradEndRgb = gradientStops.length >= 2 ? gradientStops.at(-1) : -1;
-
-    const rawLike = Number(comment.like);
-    const likeCount = Number.isFinite(rawLike) && rawLike >= 0 ? Math.trunc(rawLike) : -1;
-    const author = parts[3] ?? '';
-    const id = comment.cid !== undefined && comment.cid !== null ? String(comment.cid) : '';
-
-    records.push({
-      id,
-      positionMs: Math.round(time * 1000),
-      placement,
-      colorRgb,
-      gradEndRgb,
-      likeCount,
-      fontSize: forAss ? 0 : 25,
-      opacity: -1,
-      sendTime: 0,
-      author,
-      text,
-    });
-  }
-  return records;
-}
-
 async function convertAssLite(danmuData, envs) {
   if (!Array.isArray(danmuData?.comments)) return null;
   const params = resolveAssParams(envs);
@@ -1277,6 +1242,8 @@ async function convertAssLite(danmuData, envs) {
     assBottomReservePx: params.bottomReservePx,
     assReferenceHeight: params.referenceHeight,
     assScrollArea: params.scrollArea,
+    assTopArea: params.topArea,
+    assBottomIgnoreReserve: params.bottomIgnoreReserve,
     assScrollTimeMs: params.scrollTimeMs,
     assFixTimeMs: params.fixTimeMs,
     assLineGap: params.lineGap,
@@ -1360,6 +1327,8 @@ async function convertAss(danmuData, envs) {
       overrideOpacity: true,
       bottomReservePx: params.bottomReservePx,
       scrollArea: params.scrollArea,
+      topArea: params.topArea,
+      bottomIgnoreReserve: params.bottomIgnoreReserve,
       scrollTimeMs: params.scrollTimeMs,
       fixTimeMs: params.fixTimeMs,
       lineGap: params.lineGap,
@@ -1372,29 +1341,6 @@ async function convertAss(danmuData, envs) {
   );
   const bytes = client.export(bundle, ASS_ADAPTER_ID, undefined, { config });
   return { type: 'ass', data: textDecoder.decode(bytes) };
-}
-
-function sanitizeXmlText(value) {
-  let result = '';
-  for (const char of String(value ?? '')) {
-    const code = char.codePointAt(0);
-    if (code === 0x09 || code === 0x0A || code === 0x0D
-      || (code >= 0x20 && code <= 0xD7FF)
-      || (code >= 0xE000 && code <= 0xFFFD)
-      || (code >= 0x10000 && code <= 0x10FFFF)) {
-      result += char;
-    }
-  }
-  return result;
-}
-
-function sanitizeXmlComment(comment) {
-  if (!comment || typeof comment !== 'object') return comment;
-  return {
-    ...comment,
-    ...(typeof comment.m === 'string' ? { m: sanitizeXmlText(comment.m) } : {}),
-    ...(typeof comment.p === 'string' ? { p: sanitizeXmlText(comment.p) } : {}),
-  };
 }
 
 function buildConvertedResult(spec, format, bytes) {
