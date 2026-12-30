@@ -63,6 +63,58 @@ function stubEsmShim() {
 }
 
 // ----------------------------------------------------------------------------
+// Plugin 1.5: slimDanAny
+// UZN 移动端单文件打包裁剪：仅保留 @dan-uni/dan-any Lite（纯 JS，~40 KB），
+// 拦截 Full 引擎（39 个 MoonBit 独立 adapter + core，约 16 MB）与 @ani-uni/dan-any（WASM，
+// 单文件产物不含 .wasm 资产），大幅降低产物体积与移动端 V8 启动内存占用。
+// ----------------------------------------------------------------------------
+function slimDanAny() {
+    const stubFullMsg = 'dan-any Full/WASM 后端已在 UZN 裁剪版构建中禁用，仅使用 Lite JS 引擎';
+    return {
+        name: 'slim-dan-any',
+        setup(build) {
+            // 1) @dan-uni/dan-any/lazy：保留 selectAdapterIdsForFilename，清空 Full loaders
+            build.onResolve({ filter: /^@dan-uni\/dan-any\/lazy$/ }, () => ({
+                path: '@dan-uni/dan-any/lazy',
+                namespace: 'dan-any-slim-lazy',
+            }));
+            build.onLoad({ filter: /.*/, namespace: 'dan-any-slim-lazy' }, () => ({
+                contents: `
+import { adapterCatalog } from '@dan-uni/dan-any/adapters/catalog';
+export const ADAPTER_LOADERS = {};
+export const PLUGIN_LOADERS = {};
+export function selectAdapterIdsForFilename(filename = '') {
+  const lower = String(filename || '').toLowerCase().replace(/\\.(?:gz|zz|z|br)$/, '');
+  const matched = adapterCatalog.filter(e => e.extensions.some(ext => ext && lower.endsWith(ext.toLowerCase())));
+  return (matched.length > 0 ? matched : adapterCatalog).map(e => e.adapterId);
+}
+`,
+                resolveDir: __dirname,
+                loader: 'js',
+            }));
+
+            // 2) @dan-uni/dan-any（Full 入口）、@dan-uni/dan-any/gen/*、@ani-uni/dan-any（WASM 全部入口）
+            build.onResolve(
+                { filter: /^(?:@dan-uni\/dan-any(?:\/gen\/.*)?|@ani-uni\/dan-any(?:\/.*)?)$/ },
+                (args) => ({
+                    path: args.path,
+                    namespace: 'dan-any-slim-disabled',
+                })
+            );
+            build.onLoad({ filter: /.*/, namespace: 'dan-any-slim-disabled' }, () => ({
+                contents: `
+const err = () => { throw new Error(${JSON.stringify(stubFullMsg)}); };
+export const createClient = err;
+export const createLiteClient = err;
+export default {};
+`,
+                loader: 'js',
+            }));
+        },
+    };
+}
+
+// ----------------------------------------------------------------------------
 // Plugin 2: rewriteSources
 // 统一改写项目源码（仅 danmu_api/ 下，不动 node_modules），解决三类 CJS 打包兼容问题：
 //   (A) import.meta.url 在 CJS 输出下为空 -> 替换为 banner 注入的 __bundle_file_url
@@ -151,6 +203,46 @@ function rewriteSources() {
                     changed = true;
                 }
 
+                // (F) dan-any.js: UZN 裁剪版强制走 Lite + JS 后端，禁用后台 Full 升级
+                if (args.path.endsWith('dan-any.js')) {
+                    contents = replaceAndAssert(
+                        contents,
+                        /export function resolveEffectiveDanAnyMode\([\s\S]*?\n\}/,
+                        `export function resolveEffectiveDanAnyMode() {\n  return 'lite';\n}`,
+                        'dan-any.js resolveEffectiveDanAnyMode',
+                        { minCount: 1 }
+                    );
+                    contents = replaceAndAssert(
+                        contents,
+                        /export function shouldAllowBackgroundFullUpgrade\([\s\S]*?\n\}/,
+                        `export function shouldAllowBackgroundFullUpgrade() {\n  return false;\n}`,
+                        'dan-any.js shouldAllowBackgroundFullUpgrade',
+                        { minCount: 1 }
+                    );
+                    contents = replaceAndAssert(
+                        contents,
+                        /export function selectDanAnyBackend\(\{[\s\S]*?\}\s*=\s*\{\}\)\s*\{[\s\S]*?\n\}/,
+                        `export function selectDanAnyBackend() {\n  return 'js';\n}`,
+                        'dan-any.js selectDanAnyBackend',
+                        { minCount: 1 }
+                    );
+                    contents = replaceAndAssert(
+                        contents,
+                        /const mode = options\.mode \|\| session\?\.mode \|\| 'full';/,
+                        `const mode = 'lite';`,
+                        'dan-any.js importSourceDanAny 强制 lite',
+                        { minCount: 1 }
+                    );
+                    contents = replaceAndAssert(
+                        contents,
+                        /const mode = options\.mode \|\| getActiveDanAnyMode\(\) \|\| 'full';/,
+                        `const mode = 'lite';`,
+                        'dan-any.js convertDanAny 强制 lite',
+                        { minCount: 1 }
+                    );
+                    changed = true;
+                }
+
                 return changed ? { contents, loader: 'js' } : undefined;
             });
         },
@@ -204,8 +296,21 @@ async function main() {
         banner: {
             js: `var ${BUNDLE_FILE_URL_VAR}=require("url").pathToFileURL(__filename).href;`,
         },
-        plugins: [stubEsmShim(), rewriteSources(), genMd5()],
+        plugins: [stubEsmShim(), slimDanAny(), rewriteSources(), genMd5()],
     });
+
+    // 体积护栏：确保未意外打入 dan-any Full/WASM 或 protobuf 依赖
+    const allowedDanAnyEntry = /\/dist\/(?:lite\.js|runtime\.js|exports\/lite\/|exports\/adapters\/catalog\/|api-[^/]+\.js|lite-[^/]+\.js|script-convert-[^/]+\.js|watermark-[^/]+\.js|runtime-[^/]+\.js|catalog-[^/]+\.js|rolldown-runtime-[^/]+\.js|ready-[^/]+\.js|io-[^/]+\.js)/;
+    const forbiddenInputs = Object.keys(result.metafile.inputs).filter((filename) =>
+        /node_modules\/(?:@ani-uni\/dan-any|@bufbuild\/protobuf)\//.test(filename) ||
+        (/node_modules\/@dan-uni\/dan-any\//.test(filename) && !allowedDanAnyEntry.test(filename))
+    );
+    if (forbiddenInputs.length > 0) {
+        throw new Error(
+            `[build] 裁剪护栏失败：检测到意外打入的 Full/WASM 依赖 (${forbiddenInputs.length} 个):\n` +
+            forbiddenInputs.slice(0, 10).join('\n')
+        );
+    }
 
     // 输出 metafile 用于体积分析
     fs.writeFileSync(
