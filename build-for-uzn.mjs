@@ -23,6 +23,12 @@ const OUTFILE = path.join(DIST_DIR, 'danmu_api_server.cjs');
 // banner 注入的变量名：打包后 import.meta.url 的替代品（CJS 下 import.meta 为空）
 const BUNDLE_FILE_URL_VAR = '__bundle_file_url';
 
+// 兼容无 ICU 编译的 Node.js 18（例如简化版 nodejs-mobile）：
+// @dan-uni/dan-any 在模块顶层会调用 new TextDecoder("utf-8", { fatal: true, ... })，
+// 无 ICU 的 Node 18 会直接抛出 `"fatal" option is not supported on Node.js compiled without ICU`。
+// 此垫片在支持 ICU 的环境下零开销跳过；仅当探测到 fatal 不受支持时才包装 TextDecoder 并补齐 UTF-8 严格校验。
+const NO_ICU_TEXT_DECODER_SHIM = `(function(){try{new TextDecoder("utf-8",{fatal:true});return;}catch(_){}var O=globalThis.TextDecoder;if(typeof O!=="function")return;function ok(b){for(var i=0,n=b.length;i<n;){var c=b[i];if(c<0x80){i++;continue;}if(c>=0xC2&&c<=0xDF){if(i+1>=n||(b[i+1]&0xC0)!==0x80)return false;i+=2;continue;}if(c>=0xE0&&c<=0xEF){if(i+2>=n)return false;var b1=b[i+1],b2=b[i+2];if((b1&0xC0)!==0x80||(b2&0xC0)!==0x80)return false;if((c===0xE0&&b1<0xA0)||(c===0xED&&b1>=0xA0))return false;i+=3;continue;}if(c>=0xF0&&c<=0xF4){if(i+3>=n)return false;var x1=b[i+1],x2=b[i+2],x3=b[i+3];if((x1&0xC0)!==0x80||(x2&0xC0)!==0x80||(x3&0xC0)!==0x80)return false;if((c===0xF0&&x1<0x90)||(c===0xF4&&x1>=0x90))return false;i+=4;continue;}return false;}return true;}function W(l,o){var f=!!(o&&o.fatal),opt=o?Object.assign({},o,{fatal:false}):o;this._d=new O(l,opt);this._f=f;}W.prototype.decode=function(inp,opt){if(this._f&&inp!=null){var u=ArrayBuffer.isView(inp)?new Uint8Array(inp.buffer,inp.byteOffset,inp.byteLength):(inp instanceof ArrayBuffer?new Uint8Array(inp):null);if(u&&!ok(u))throw new TypeError("Invalid UTF-8");}return this._d.decode(inp,opt);};Object.defineProperty(W.prototype,"encoding",{get:function(){return this._d.encoding;}});Object.defineProperty(W.prototype,"fatal",{get:function(){return this._f;}});Object.defineProperty(W.prototype,"ignoreBOM",{get:function(){return this._d.ignoreBOM;}});globalThis.TextDecoder=W;})();`;
+
 // ----------------------------------------------------------------------------
 // 工具：执行字符串替换并断言命中次数（防止源码演进后正则静默失效）
 // ----------------------------------------------------------------------------
@@ -294,7 +300,7 @@ async function main() {
         // 在 bundle 顶部注入 import.meta.url 的 CJS 替代品：
         // __filename 由 Node 在 CJS 模块注入，指向 dist/danmu_api_server.cjs 本身
         banner: {
-            js: `var ${BUNDLE_FILE_URL_VAR}=require("url").pathToFileURL(__filename).href;`,
+            js: `var ${BUNDLE_FILE_URL_VAR}=require("url").pathToFileURL(__filename).href;${NO_ICU_TEXT_DECODER_SHIM}`,
         },
         plugins: [stubEsmShim(), slimDanAny(), rewriteSources(), genMd5()],
     });
