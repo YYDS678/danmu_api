@@ -50,11 +50,14 @@ jobs:
                 if git cat-file -e ORIG_HEAD:.pr_agent.toml 2>/dev/null; then
                     git checkout ORIG_HEAD -- .pr_agent.toml
                 fi
+                # README.md 始终以 upstream/main 为准，避免因 UZN 说明区块产生合并冲突
+                # （同步完成后由 build-for-uzn.yml 动态重新注入 UZN 使用说明）
+                git checkout upstream/main -- README.md
 
                 if git rev-parse -q --verify MERGE_HEAD >/dev/null; then
                     git commit --no-edit  # 冲突 merge 已在上方解决，完成提交
-                elif ! git diff --quiet HEAD -- .github/workflows .pr_agent.toml; then
-                    git commit --amend --no-edit  # 干净 merge 后把剥离动作并入 merge 提交
+                elif ! git diff --quiet HEAD -- .github/workflows .pr_agent.toml README.md; then
+                    git commit --amend --no-edit  # 干净 merge 后把剥离/还原动作并入 merge 提交
                 fi
 
                 git push origin main

@@ -19,6 +19,49 @@ const ENTRY = path.join(__dirname, 'danmu_api', 'server.js');
 const SRC_DIR = path.join(__dirname, 'danmu_api');
 const DIST_DIR = path.join(__dirname, 'dist');
 const OUTFILE = path.join(DIST_DIR, 'danmu_api_server.cjs');
+const README_PATH = path.join(__dirname, 'README.md');
+
+const UZN_README_START = '<!-- UZN-USAGE-START -->';
+const UZN_README_END = '<!-- UZN-USAGE-END -->';
+const UZN_README_BLOCK = `${UZN_README_START}
+## UZN App 使用说明（本地弹幕服务）
+
+> 本仓库为 [huangxd-/danmu_api](https://github.com/huangxd-/danmu_api) 的 UZN 专用自动构建分支，已针对移动端内置 Node.js 做裁剪与兼容优化（仅保留 \`dan-any\` Lite 纯 JS 引擎，兼容无 ICU 的 Node 18+），每次同步上游或推送 \`main\` 后都会自动打包并覆盖更新到固定的 [\`latest\` Release](https://github.com/YYDS678/danmu_api/releases/tag/latest)。
+
+### 快速配置（网络订阅源）
+
+1. 复制下方订阅链接：
+   \`\`\`
+   https://github.com/YYDS678/danmu_api/releases/download/latest/danmu_api_server.cjs.md5
+   \`\`\`
+2. 打开 UZN App 的「弹幕服务」页面，选择「本地服务」
+3. 选择「网络订阅源」
+4. 粘贴上述订阅链接并保存即可（App 会自动比对 \`.md5\` 检测并拉取最新版本）
+
+### 发布产物说明
+
+- [\`danmu_api_server.cjs\`](https://github.com/YYDS678/danmu_api/releases/download/latest/danmu_api_server.cjs)：UZN 专用单文件服务端主程序
+- [\`danmu_api_server.cjs.md5\`](https://github.com/YYDS678/danmu_api/releases/download/latest/danmu_api_server.cjs.md5)：主程序 MD5 校验文件，用于网络订阅源自动检测更新
+
+---
+${UZN_README_END}`;
+
+function injectUznReadme() {
+    if (!fs.existsSync(README_PATH)) return;
+    const raw = fs.readFileSync(README_PATH, 'utf8');
+    const blockRegex = new RegExp(
+        `${UZN_README_START}[\\s\\S]*?${UZN_README_END}\\r?\\n*`
+    );
+    const next = blockRegex.test(raw)
+        ? raw.replace(blockRegex, `${UZN_README_BLOCK}\n\n`)
+        : `${UZN_README_BLOCK}\n\n${raw}`;
+    if (next !== raw) {
+        fs.writeFileSync(README_PATH, next, 'utf8');
+        console.log('[build] 已动态更新 README.md 顶部的 UZN 使用说明');
+    } else {
+        console.log('[build] README.md 顶部的 UZN 使用说明已是最新');
+    }
+}
 
 // banner 注入的变量名：打包后 import.meta.url 的替代品（CJS 下 import.meta 为空）
 const BUNDLE_FILE_URL_VAR = '__bundle_file_url';
@@ -323,6 +366,9 @@ async function main() {
         path.join(DIST_DIR, 'meta.json'),
         JSON.stringify(result.metafile)
     );
+
+    // 动态在 README.md 顶部插入/更新 UZN 使用说明（幂等）
+    injectUznReadme();
 
     const sizeKb = (fs.statSync(OUTFILE).size / 1024).toFixed(1);
     const sizeMb = (sizeKb / 1024).toFixed(2);

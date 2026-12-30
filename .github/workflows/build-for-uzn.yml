@@ -35,9 +35,24 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      # 打包生成 dist/danmu_api_server.cjs 与 dist/danmu_api_server.cjs.md5
+      # 打包生成 dist/danmu_api_server.cjs 与 dist/danmu_api_server.cjs.md5，
+      # 并动态在 README.md 顶部注入/更新 UZN 使用说明
       - name: Build bundle
         run: node build-for-uzn.mjs
+
+      # 若 README.md 中的 UZN 使用说明有变动，自动提交回 main
+      # 注意：GITHUB_TOKEN 推送不会再次触发 push workflow，避免死循环
+      - name: Update README.md with UZN usage
+        run: |
+          if ! git diff --quiet -- README.md; then
+            git config user.name "GH Action - UZN Build"
+            git config user.email "action@github.com"
+            git add README.md
+            git commit -m "docs(uzn): 更新 README.md 中的 UZN 使用说明"
+            git push origin HEAD:main
+          else
+            echo "README.md 无变化，跳过提交"
+          fi
 
       # 上传两个构建产物到固定的 latest Release（同名资产自动覆盖）
       - name: Upload artifacts to Release
