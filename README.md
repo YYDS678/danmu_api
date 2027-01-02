@@ -1,26 +1,3 @@
-<!-- UZN-USAGE-START -->
-## UZN App 使用说明（本地弹幕服务）
-
-> 本仓库为 [huangxd-/danmu_api](https://github.com/huangxd-/danmu_api) 的 UZN 专用自动构建分支，已针对移动端内置 Node.js 做裁剪与兼容优化（仅保留 `dan-any` Lite 纯 JS 引擎，兼容无 ICU 的 Node 18+），每次同步上游或推送 `main` 后都会自动打包并覆盖更新到固定的 [`latest` Release](https://github.com/YYDS678/danmu_api/releases/tag/latest)。
-
-### 快速配置（网络订阅源）
-
-1. 复制下方订阅链接：
-   ```
-   https://github.com/YYDS678/danmu_api/releases/download/latest/danmu_api_server.cjs.md5
-   ```
-2. 打开 UZN App 的「弹幕服务」页面，选择「本地服务」
-3. 选择「网络订阅源」
-4. 粘贴上述订阅链接并保存即可（App 会自动比对 `.md5` 检测并拉取最新版本）
-
-### 发布产物说明
-
-- [`danmu_api_server.cjs`](https://github.com/YYDS678/danmu_api/releases/download/latest/danmu_api_server.cjs)：UZN 专用单文件服务端主程序
-- [`danmu_api_server.cjs.md5`](https://github.com/YYDS678/danmu_api/releases/download/latest/danmu_api_server.cjs.md5)：主程序 MD5 校验文件，用于网络订阅源自动检测更新
-
----
-<!-- UZN-USAGE-END -->
-
 <div align="center">
   <img src="https://i.mji.rip/2025/09/27/eedc7b701c0fa5c1f7c175b22f441ad9.jpeg" alt="Clash" width="128" style="border-radius: 16px;" />
 </div>
@@ -53,43 +30,28 @@ LogVar 弹幕 API 服务器
 
 # 目录
 
-- [目录](#目录)
-  - [功能](#功能)
-  - [前置条件](#前置条件)
-  - [本地运行](#本地运行)
-  - [Forward/Rex 真机调试](#forwardrex-真机调试)
-  - [Loon 插件](#loon-插件)
+- [功能](#功能)
+- [本地运行](#本地运行)
+- 插件
+  - [Forward/Rex](#forwardrex-真机调试)
+  - [Loon](#loon-插件)
+  - [Bun 单文件](#bun-单文件)
+- Docker
   - [使用 Docker 运行](#使用-docker-运行)
-  - [Docker 一键启动 【推荐】](#docker-一键启动-推荐)
-    - [一键安装脚本](#一键安装脚本)
-  - [安卓App](#安卓app)
-  - [部署到 Vercel 【推荐】](#部署到-vercel-推荐)
-    - [一键部署](#一键部署)
-    - [优化点](#优化点)
-  - [部署到 Netlify](#部署到-netlify)
-    - [一键部署](#一键部署-1)
-  - [部署到 腾讯云 EdgeOne Makers](#部署到-腾讯云-edgeone-makers)
-    - [一键部署](#一键部署-2)
-  - [部署到 Cloudflare](#部署到-cloudflare)
-    - [一键部署](#一键部署-3)
-    - [~~手动部署~~](#手动部署)
-  - [部署到 Hugging Face Spaces](#部署到-hugging-face-spaces)
-    - [Docker 部署](#docker-部署)
-  - [API食用指南](#api食用指南)
-    - [XML 格式说明](#xml-格式说明)
-  - [环境变量列表](#环境变量列表)
-    - [弹幕水印与溯源](#弹幕水印与溯源)
-  - [采集源及对应平台列表](#采集源及对应平台列表)
-  - [项目结构](#项目结构)
-  - [注意事项](#注意事项)
-    - [热更新相关](#热更新相关)
-    - [其他注意事项](#其他注意事项)
-    - [部署完成后在播放器填写后弹幕未生效自主排查步骤](#部署完成后在播放器填写后弹幕未生效自主排查步骤)
-    - [关联项目](#关联项目)
-    - [特别感谢](#特别感谢)
-    - [贡献者](#贡献者)
-    - [📈项目 Star 数增长趋势](#项目-star-数增长趋势)
-      - [Star History](#star-history)
+  - [Docker 一键启动](#docker-一键启动-推荐)
+- 云端部署
+  - [Vercel](#部署到-vercel-推荐)
+  - [Netlify](#部署到-netlify)
+  - [EdgeOne Makers](#部署到-腾讯云-edgeone-makers)
+  - [Cloudflare](#部署到-cloudflare)
+  - [Hugging Face Spaces](#部署到-hugging-face-spaces)
+- [安卓 App](#安卓app)
+- [API 使用](#api食用指南)
+- [环境变量](#环境变量列表)
+- [采集源](#采集源及对应平台列表)
+- [项目结构](#项目结构)
+- [注意事项](#注意事项)
+- [关联项目与致谢](#关联项目)
 
 ## 功能
 - **API 接口**：
@@ -182,122 +144,50 @@ LogVar 弹幕 API 服务器
 - Docker（可选，用于容器化部署）
 
 ## 本地运行
-1. **克隆仓库**：
+
+1. **安装**：
    ```bash
    git clone <仓库地址>
    cd <项目目录>
-   ```
-
-2. **安装依赖**：
-   ```bash
    npm install
    ```
 
-3. **配置应用**（可选）：
+2. **配置（可选）**：
+   ```bash
+   cp config/.env.example config/.env
+   ```
+   按需修改 `config/.env`。配置优先级为：系统环境变量 > `.env` 文件。
 
-   本项目支持两种配置方式，优先级从高到低：
-   1. **系统环境变量**（最高优先级）
-   2. **.env 文件**（低优先级）- 复制 `config/.env.example` 为 `config/.env` 并修改
-
-4. **启动服务器**：
+3. **启动**：
    ```bash
    npm start
    ```
-   服务器将在 `http://{ip}:9321` 运行，默认token是`87654321`。Node 服务默认通过 `::` 同时监听 IPv6 和 IPv4；不支持 IPv6 绑定时会自动回退到 `0.0.0.0`。IPv6 地址访问格式为 `http://[IPv6地址]:9321`。若操作系统强制启用了 `IPV6_V6ONLY`，需调整系统网络策略后才能通过同一监听端口接受 IPv4 连接。
-   如需修改端口，可设置环境变量 `DANMU_API_PORT`（例如 `DANMU_API_PORT=8080 npm start`）。
-   HTTPS 反向代理应传递 `X-Forwarded-Proto`；无法传递时可设置 `DANMU_API_PUBLIC_PROTO=https`，用于生成正确的对外弹幕链接。
+   默认地址为 `http://{ip}:9321`，默认 token 为 `87654321`。修改端口可设置 `DANMU_API_PORT`；HTTPS 反向代理应传递 `X-Forwarded-Proto`，无法传递时可用 `DANMU_API_PUBLIC_PROTO=https` 生成正确的对外链接。
 
-   **热更新支持**：修改 `config/.env`，应用会自动检测并重新加载配置（无需重启应用）。
+   修改 `config/.env` 后应用会自动重新加载，无需重启。Node 默认双栈监听 IPv6/IPv4，不支持 IPv6 时回退到 `0.0.0.0`。
 
-   或者使用下面的命令
+4. **验证**：
    ```bash
-   # 启动
-   node ./danmu_api/server.js
-   # 测试（danmu_api/tests 下的全部用例）
-   npm test
-   # 只跑单个测试文件
-   node --test danmu_api/tests/utils/merge-util.test.js
-   # 构建forward弹幕插件
-   node build-forward-widget.js
-   # 测试forward弹幕插件（真实联网，需手动执行）
-   node forward/forward-widget.spec.js
-   # 测试 Rex JavaScriptCore 沙箱全链路（macOS + Xcode/Swift，独立 opt-in）
-   npm run test:rex-jsc
-   # 真实联网检查全部源（macOS + Xcode/Swift）
-   npm run test:rex-jsc:live
-   # 仅检查指定源；列出全部范围/配置要求用 --list
-   npm run test:rex-jsc:live -- --sources bilibili,hongguo
-   # 默认最多 4 个源并行；设为 1 恢复串行，支持任意正安全整数
-   npm run test:rex-jsc:live -- --concurrency 4
-   # 显式读取配置并保存脱敏报告（不会自动读取 config/.env）
-   npm run test:rex-jsc:live -- --env-file config/.env --report /tmp/rex-jsc-live.json
+   curl http://127.0.0.1:9321/87654321
+   curl 'http://127.0.0.1:9321/87654321/api/v2/search/anime?keyword=生万物'
+   curl 'http://127.0.0.1:9321/87654321/api/v2/comment/1?format=json'
+   curl http://127.0.0.1:9321/87654321/api/logs
    ```
+   `TOKEN=87654321` 时可省略路径中的 token；其余接口见 [API 使用](#api食用指南) 和 [环境变量列表](#环境变量列表)。
 
-   > 默认离线测试用例位于 `danmu_api/tests/`，目录与 `danmu_api/` 源码目录一一对应（`utils/`、`sources/`、`apis/`、`configs/`、`models/`、`ui/`），
-   > 跨模块的请求级用例放在 `tests/` 顶层，共享夹具在 `tests/helpers/`。
-   > `npm test` 使用 `node --test --test-concurrency=1`：本地弹幕与 Bangumi Data 用例会读写仓库根目录的 `.cache/`，
-   > 因此测试文件必须串行执行，请勿去掉 `--test-concurrency=1`。
-   > 该命令依赖 Node 默认的测试文件发现规则（Node 18 及以上均可用），不需要也不应改成 `--test <目录>` 形式。
-   > `danmu_api/tests/manual/live-source-checks.js` 是依赖真实数据源的手工巡检用例，不会被自动发现、也不参与 `npm test`；
-   > 手动执行：`node --test danmu_api/tests/manual/live-source-checks.js`（详见文件头说明）；
-   > 其中写入真实平台环境变量 / 触发真实部署 / 写真实 Redis 的用例默认跳过，需要时加 `LIVE_SOURCE_WRITE_CHECKS=true`。
-   > `npm run test:rex-jsc` 使用 macOS 系统 JavaScriptCore 执行构建后的 Forward bundle，模拟 `Widget` 宿主并提供离线 HTTP 桩；不访问真实网络，不替代 Rex iOS App 真机冒烟。非 macOS 会跳过。
-   > Rex JSC 脚本统一位于 `forward/rex-jsc-*`。运行前构建一次 bundle，并用 `swiftc` 将 harness 编译为临时可执行文件（编译失败直接终止）。`npm run test:rex-jsc:live` 默认最多 4 个源并行，可通过 `--concurrency <正安全整数>` 调整，`1` 为串行。各源仍使用独立进程、JSC 上下文和临时内存存储；传入沙箱的同一非空 `PROXY_URL` 按配置值精确匹配并互斥执行，不同代理和直连源可以并行，不拆解代理规则。覆盖范围见下表：所有启用的弹幕源均执行 `full-chain`，不再用固定链接/ID 绕过搜索与详情；搜索型采集源仍只验证搜索，不能算作弹幕全链路通过。
-   > 每个源输出 `RUN / PASS / FAIL / SKIP` 及耗时，运行日志按启动/完成顺序输出，最终 JSON 报告保持源选择顺序并记录并发配置；失败或超时后继续其他源，任一实际执行项失败则命令非零退出。`vod`、`other` 按测试策略固定跳过，即使已配置地址或通过 `--sources` 显式选中也不请求；此外缺少必要配置和 Forward 不支持的本地源会跳过。跳过项不启动进程、不占并发额度。其余源的网络故障、空弹幕和脚本异常不会自动跳过。单源从启动起计时，上限 180 秒，超时终止该子进程并释放其代理锁；宿主单请求最多 30 秒，不额外重试整个场景。
-   > 同一源内仍按集、按分段顺序检查：先探测前 3 段，仅当前 3 段均正常但为空时补查第 4–6 段，任一段含有效正文和时间戳即停止；API 返回错误或格式错误立即失败，不通过补查掩盖。西瓜仍最多 2 段；Animeko 最多检查前 3 集，每集应用相同规则，其他弹幕源检查搜索命中作品的首集。搜索、详情或分段阶段失败时，不退回固定视频链接。报告用 `samplingPhase` 区分 `probe` 与 `fallback`，并记录补查次数。3+3 保留原先“非空即停”的请求上限，不保证比原策略减少请求，主要提速来自源间并行。不会穷举整剧，不固定弹幕条数。真实联网用例不进入 `npm test` 或 CI；矩阵、分段及并发调度的离线回归会随 `npm test` 执行。
-   > 默认不读取本地 `.env`；可传 `--env-file`，系统环境变量优先。仅将各源所需的 TMDB Key、Cookie、弹弹play账号密码、VOD/自定义/第三方地址及适用的代理配置传入沙箱，不读取 Redis/部署/AI 凭据。`dandan` 必须同时配置非空的 `DANDANPLAY_ACCOUNT` 和 `DANDANPLAY_PASSWORD`，否则显示 `SKIP` 且不发送源请求；显式指定 `--sources dandan` 也遵循此规则。账号密码仅注入 dandan 的独立测试沙箱，并参与日志与报告脱敏。可用 `REX_JSC_TITLE_<源名大写>` 调整搜索样本，例如 `REX_JSC_TITLE_CUSTOM=庆余年`。报告记录阶段、状态码、字节数、部分日志和分段计数，不记录 HTTP 认证头/请求体或完整查询参数；配置地址路径与日志中的 URL 会脱敏。
-   > 正式 Forward 插件不会读取服务器的 `config/.env`：请在插件全局配置中填写 `dandanplayAccount`（弹弹play账号）和 `dandanplayPassword`（密码），两项同时填写后通过 NipaPlay 中转服务获取弹幕；缺任一项时插件保留匿名镜像回退，只有 Rex live 强制跳过。CLI 将上述环境变量映射到这两个正式插件参数，四个入口使用相同配置链，不再临时覆盖 `Globals.init()`。有效密码原样传递；账号密码和令牌不会额外写入插件业务缓存，插件配置由宿主管理。
-   > Forward 不包含本地 Bangumi Data 数据集、下载器或文件缓存；构建时将其查询替换为空结果，保留上游已返回的剧集及现有 metadata 补集逻辑。服务端仍使用真实 Bangumi Data 实现。
+### 开发与测试（可选）
 
-   > 红果选集一致性只检查本地链接及源生成的集标题，不为校验刷新上游分集列表。分段缓存可保存已确认的 `hongguoEpisodeBinding`（剧集、视频 ID、集号），缓存命中和刷新沿用该身份，不受随后上游集号变化影响；本地明确错集仍拒绝，旧缓存缺少依据时仅告警并沿用已有 vid，不清空历史缓存。分段原有过期、范围及空弹幕刷新策略保持不变；未解析视频 ID 仍报错。红果五分钟分集缓存仅保存非空且全部解析完成的列表，空结果或部分解析失败不会阻止下一次请求恢复。
+```bash
+npm test                                  # 全部离线测试；必须串行执行
+node --test danmu_api/tests/utils/merge-util.test.js
+node --test danmu_api/tests/manual/live-source-checks.js  # 真实联网，手工执行
+npm run build-forward-widget              # dist/logvar-danmu.js
+npm run build-loon-plugin                # dist/danmu-loon.js + danmu-loon.plugin
+npm run test:rex-jsc                     # macOS；离线模拟 JavaScriptCore
+npm run test:rex-jsc:live -- --env-file config/.env --report /tmp/rex-jsc-live.json
+```
 
-   > Forward 构建使用专用 Widget HTTP 适配器，共享 URL、查询参数和响应工具，不再带入服务端 HTTP 实现及 `pako`。GET/POST 原样透传宿主选项（包括编码、Base64/zlib 和重定向）；B 站搜索前缀检查在 Widget 完整下载后执行，不依赖 Node 流。所有现有源、OpenCC 简繁转换词典和爱奇艺 Brotli 解压均保留。
-   > 默认 `npm run build-forward-widget` 输出 UTF-8 压缩发布版，保留全局入口、元数据和业务日志，但会压缩代码并移除 `console` / `debugger`，不保留函数名和类名；`npm run build-forward-widget:debug` 输出可读且带脱敏回传的 debug 版。两版使用相同依赖裁剪，安装时仍只需对应的单个 `.js` 文件。构建打印最终字节数，并生成旁置 `.js.meta.json`（依赖图及 `finalBytes`，无需安装）；发布版超过 5,000,000 字节（5 MB）或包含外部模块导入时构建失败；当前发布版约 100 万字节，后续以实际构建输出为准。
-
-   > 运行结束后，`SUMMARY` 计数下方会分别列出成功源（PASS）、失败源（FAIL）和跳过源（SKIP），各组保持源选择顺序；空组显示“无”，无需回翻并行日志查找结果。
-
-   | 验证范围 | 源 |
-   | --- | --- |
-   | `full-chain`：Forward 搜索 → 详情 → 分段列表 → 弹幕 | `bilibili`（圣斗士星矢 THE LOST CANVAS 冥王神话，26 集全免）、`hongguo`（持械入宋）、`renren`（瑞克和莫蒂）、`dandan`（葬送的芙莉莲）、`animeko`（葬送的芙莉莲）、`lanerc`（葬送的芙莉莲）、`5dm`（沉默魔女的秘密）、`custom`（庆余年）、`tencent`（子夜归）、`iqiyi`（赴山海）、`imgo`（锦月如歌）、`youku`（黑白局）、`migu`（低智商犯罪）、`sohu`（风生水起）、`leshi`（甄嬛传）、`xigua`（大宋提刑官）、`maiduidui`（寻秦记）、`aiyifan`（子夜归）、`hanjutv`（请回答1988）、`bahamut`（胆大党） |
-   | `search`：实际搜索并校验标题命中；不宣称下游弹幕已通过 | `360`、`douban`、`tmdb`（需 `TMDB_API_KEY`） |
-   | 按测试策略固定跳过 | `vod`、`other`（保留矩阵条目并显示 `SKIP`，不发送源请求） |
-   | 缺配置跳过 | `dandan` 需同时提供 `DANDANPLAY_ACCOUNT` 和 `DANDANPLAY_PASSWORD`；`custom` 需 `CUSTOM_SOURCE_API_URL`；`tmdb` 需 `TMDB_API_KEY`。Bilibili Cookie 非必需，但匿名请求可能被限流 |
-   | `unsupported`：跳过，不计入通过 | `local`（Forward 构建明确排除了服务端本地存储）、`other`（无搜索/详情入口且按策略固定跳过） |
-
-   > HTTP 测试桥透传 `encoding`，按显式编码、响应 charset、UTF-8 的顺序解码；`auto` 使用响应 charset。搜狐的 GBK/GB2312 剧集响应在 Swift 原生层解码。Forward 的 JavaScriptCore 不提供 `TextEncoder` / `TextDecoder`，bundle 内的 `custom-polyfill` 会为 dan-any Lite 注入 UTF-8 实现，HTTP 响应编码仍由原生桥处理。`npm run test:rex-jsc` 还会离线验证原生解码、JSONP、显式 Base64 和编码错误处理。
-
-   > 联网失败请结合 `--report` 中的请求状态和日志判断：西瓜移动搜索偶发返回 HTTP 500，源内仅对 500/502/503/504 重试一次，并绕过请求内失败响应缓存；持续失败明确记录 HTTP 状态，不再当作正常无结果。埋堆堆搜索可能短时返回 HTTP 200、`msgType:0` 但 `searchResultList:[]`，这表示上游本次返回空结果，不等于签名错误；实测同一出口、同一签名下结果会在完整数据（约 55KB）与空列表（117 bytes）之间波动，带根路径 `Referer` 时更容易被判为空，因此源内固定使用搜索页 `Referer` 和 Chrome 浏览器请求上下文，并对空结果按 1000ms、2500ms、5000ms、8000ms（约 16.5s）分级重试，单次请求超时 8s；恢复时日志会标注“空结果重试 N 次后恢复”，连续 5 次仍为空才结束，并记录关键词字数、非 ASCII 字数与响应字节数——关键词字数正常而响应只有 117 bytes 即可判定为上游按出口 IP 的软性降级，不是关键词编码问题。不通过固定 ID、改测试片名或无限重试掩盖。可用 `--sources xigua,maiduidui --report /tmp/rex-two-sources.json` 单独复查；一次 PASS 不保证上游持续可用。
-   > HTTP 测试桥默认跟随重定向，`allow_redirects: false` 时保留原始 302 和 `Location`，供 NipaPlay 关联弹幕链接解析；策略按请求隔离。离线 JSC 检查使用本机临时 HTTP 服务验证重定向，不访问外部站点。诊断不采集登录/认证接口的 `upstreamCode`，其他接口仅记录数字或短状态枚举，避免输出登录响应中的长 `code` 数据。
-   > 这仍是 macOS JSC + 模拟 Widget 宿主，不是 Rex iOS App；HTTP 桥同步等待原生请求，不校准真实 App 的并发调度、iOS 引擎版本或网络环境。上游返回成功和兼容层断言通过，也不能证明已覆盖所有 Rex 真机故障。
-   > 提交 PR 或推送到 main 时会由 `.github/workflows/test.yml` 自动执行 `npm install` + `npm test`（无需任何 secrets，
-   > 也不访问外网/Redis，fork PR 同样会跑）；CI 使用 Node 24，**运行测试需要 Node ≥ 22.3**——
-   > `configs/cache-persistence.test.js` 与 `configs/cache-backends.test.js` 的子进程依赖 `--experimental-test-module-mocks`。
-   > 全新 clone 里没有 `config/.env`（仅跟踪 `config/.env.example`），相关用例会自行临时生成并清理，无需手工准备。
-
-   > `apis/match-regression.test.js` 固化了种子 `575` 的 3000 组离线匹配场景：524 个 `S00E*` 场景全部作为负例，断言普通 TV 不得冒充特别篇；其余 2476 个场景中保留 1277 个旧命中、13 个经过验证的年份补偿白名单和 1186 个旧未命中。旧基线中的 426 个 S00 假阳性改为未命中，45 次旧 AI 调用也因特别篇前置过滤不再发生；测试同时检查搜索、详情、AI 和真实网络调用次数。该测试随 `npm test` 执行，使用固定预期，不依赖运行时 Git 或 `HEAD`。基准来源与维护方式见 [匹配回归基准说明](danmu_api/tests/fixtures/match-regression-seed-575.md)。
-
-   > `apis/match-title-cleanup.test.js` 补充括号命名和旧配置兼容测试，包含修改前保存的 39 组固定基准、14 组组合回归基准、420 组配置交叉基准及 17 组历史上下文基准，并覆盖不清空状态的连续年份请求；查询词清理、新规则生效等有意变化单独断言，详见 [匹配标题清理基准说明](danmu_api/tests/fixtures/match-title-cleanup.md)。
-
-   > `apis/match-cache-lifecycle.test.js` 覆盖括号/点号混合请求、缓存候选缺集、收藏增删刷新、旧映射和并发冷/热请求；缓存工具测试同时校验按标题失效的边界。
-
-   > `apis/match-favorite-identity.test.js` 覆盖多年份收藏并存、旧键去重、持久化恢复、刷新计划保留、版本单独删除，以及手动偏移和 AI 的缓存优先行为。
-
-   > `apis/favorite-season-refresh.test.js` 覆盖分季收藏升级/恢复、季号优先级、刷新版本校验、续季首播年份刷新兼容、多季完整性，以及刷新期间删除的冲突保护。
-
-5. **测试 API**：
-   使用 Postman 或 curl 测试：
-   - `GET http://{ip}:9321/87654321`
-   - `GET http://{ip}:9321/87654321/api/v2/search/anime?keyword=生万物`
-   - `POST http://{ip}:9321/87654321/api/v2/match`
-   - `GET http://{ip}:9321/87654321/api/v2/search/episodes?anime=生万物`
-   - `GET http://{ip}:9321/87654321/api/v2/bangumi/1`
-   - `GET http://{ip}:9321/87654321/api/v2/comment/1?format=json`
-   - `GET http://{ip}:9321/87654321/api/v2/comment/1?format=json&duration=true`
-   - `GET http://{ip}:9321/87654321/api/v2/comment?url=https://v.qq.com/x/cover/xxx.html&format=json`
-   - `GET http://{ip}:9321/87654321/api/v2/extcomment?url=https://v.qq.com/x/cover/xxx.html&format=json`
-   - `POST http://{ip}:9321/87654321/api/v2/segmentcomment?format=json` (请求体包含segment类JSON数据，示例 `{"type": "qq","segment_start":0,"segment_end":30000,"url":"https://dm.video.qq.com/barrage/segment/j0032ubhl9s/t/v1/0/30000"}` )
-   - `GET http://{ip}:9321/87654321/api/logs`
-   > 注意：TOKEN为默认87654321的情况下，可不带{TOKEN}请求，如`http://{ip}:9321/api/v2/search/anime?keyword=生万物`
+`npm test` 依赖 Node ≥ 22.3，并使用 `--test-concurrency=1` 保护共享 `.cache`，请勿去掉串行参数。真实联网测试、Rex JSC 和插件构建不参与普通 CI；Rex JSC 也不等同于 Rex iOS App 真机测试。
 
 ## Forward/Rex 真机调试
 
@@ -342,7 +232,7 @@ node build-loon-plugin.js --script-url <脚本托管地址>   # 插件壳子引�
 
 发布版由 GitHub Actions 在 `main` 更新后自动构建并上传到分发 Gist，Loon 中直接用此地址添加插件（壳子内引用同 Gist 的脚本，更新后自动拉取新版）：`https://gist.githubusercontent.com/huangxd-/efef37c0c3d7962d44fc02926e911362/raw/danmu-loon.plugin`
 
-插件参数：`token`（API 路径 token，强烈建议改掉默认值）、`adminToken`（管理 UI 与配置写入所需，留空则管理功能不可用）、`sources`（启用源，留空与 Docker 一致、默认 `douban,360,renren,hanjutv` 4 源；想多开在参数或管理 UI 里加，vod/custom/tmdb 还需另行配置上游或密钥）。管理 UI 在 `http://danmu.loon/<adminToken>/admin`（根路径亦可）；健康检查 `GET /ping`。收藏定时刷新由插件内每 6 小时的 cron 脚本执行到期项。
+插件参数：`token`（API 路径 token，强烈建议改掉默认值）、`adminToken`（管理 UI 与配置写入所需，留空则管理功能不可用）、`sources`（启用源，留空与 Docker 一致、默认 `douban,360,renren,hanjutv` 4 源；想多开在参数或管理 UI 里加，vod/custom/tmdb 还需另行配置上游或密钥）。管理 UI 在 `http://danmu.loon/<adminToken>`（根路径亦可）；健康检查 `GET /ping`。收藏定时刷新由插件内每 6 小时的 cron 脚本执行到期项。
 
 使用方式：Loon 侧需开启 MITM（插件已声明 hostname `danmu.loon`）与脚本开关。本机播放器 API 地址填 `http://danmu.loon/<token>`（http 非 https，假域名无证书）。其他设备（局域网或 Tailscale）需先在 Loon 开启网络共享及共享里的 MITM 选项，设备把 HTTP 代理指向 iPhone 的局域网/Tailscale IP:7222 后访问同一地址；建议用 PAC 只把 `danmu.loon` 导向手机、其余直连，避免全部流量绕手机。手机需在线且 Loon 运行，锁屏久了脚本可能被系统回收、偶发几秒无响应。
 
@@ -363,6 +253,20 @@ search/match 软截止（Loon 版专属，固定预算不可配置）：search �
 - 本地弹幕存储无并发索引锁：同一时刻并发上传/删除可能互相覆盖索引，单用户顺序操作无此问题。
 - 带 UI 构建约 1.9MB、无 UI 约 1.3MB，真机解析耗时与内存需实测；大弹幕响应经代理/Tailscale 传输可能较慢。
 
+## Bun 单文件
+
+当前为占位文件，需等 PR #634 的真实构建接入后才可运行。
+
+| 平台 | 下载 |
+| --- | --- |
+| Linux glibc x64（baseline） | [`danmu-api-linux-x64-baseline`](https://gist.githubusercontent.com/huangxd-/efef37c0c3d7962d44fc02926e911362/raw/danmu-api-linux-x64-baseline) |
+| Linux glibc arm64 | [`danmu-api-linux-arm64`](https://gist.githubusercontent.com/huangxd-/efef37c0c3d7962d44fc02926e911362/raw/danmu-api-linux-arm64) |
+| Linux musl x64（baseline） | [`danmu-api-linux-x64-musl-baseline`](https://gist.githubusercontent.com/huangxd-/efef37c0c3d7962d44fc02926e911362/raw/danmu-api-linux-x64-musl-baseline) |
+| Linux musl arm64 | [`danmu-api-linux-arm64-musl`](https://gist.githubusercontent.com/huangxd-/efef37c0c3d7962d44fc02926e911362/raw/danmu-api-linux-arm64-musl) |
+| Windows x64（baseline） | [`danmu-api-windows-x64-baseline.exe`](https://gist.githubusercontent.com/huangxd-/efef37c0c3d7962d44fc02926e911362/raw/danmu-api-windows-x64-baseline.exe) |
+| macOS x64（baseline） | [`danmu-api-darwin-x64-baseline`](https://gist.githubusercontent.com/huangxd-/efef37c0c3d7962d44fc02926e911362/raw/danmu-api-darwin-x64-baseline) |
+| macOS arm64 | [`danmu-api-darwin-arm64`](https://gist.githubusercontent.com/huangxd-/efef37c0c3d7962d44fc02926e911362/raw/danmu-api-darwin-arm64) |
+
 ## 使用 Docker 运行
 1. **构建 Docker 镜像**：
    ```bash
@@ -371,16 +275,16 @@ search/match 软截止（Loon 版专属，固定预算不可配置）：search �
 
 2. **运行容器**：
    ```bash
-   docker run -d -p 9321:9321 --name danmu-api -e TOKEN=87654321 danmu-api
+   docker run -d --memory "${DANMU_MEMORY_LIMIT:-256m}" -p 9321:9321 --name danmu-api -e TOKEN=87654321 danmu-api
    ```
    - 使用`-e TOKEN=87654321`设置`TOKEN`环境变量，覆盖Dockerfile中的默认值。
-   - 或使用 `--env-file .env` 加载 .env 文件中的所有环境变量：`docker run -d -p 9321:9321 --name danmu-api --env-file .env danmu-api`
+   - 或使用 `--env-file .env` 加载 .env 文件中的所有环境变量：`docker run -d --memory "${DANMU_MEMORY_LIMIT:-256m}" -p 9321:9321 --name danmu-api --env-file .env danmu-api`
 
    > 容器内服务默认启用 IPv4/IPv6 双栈监听。通过 IPv6 从宿主机访问时，Docker 守护进程及容器网络也需要启用 IPv6；否则仍可正常使用 IPv4。
 
    **热更新支持**：如需支持环境变量热更新（修改 `.env` 文件后无需重启容器），请使用 Volume 挂载：
    ```bash
-   docker run -d -p 9321:9321 --name danmu-api -v $(pwd)/.env:/app/.env --env-file .env danmu-api
+   docker run -d --memory "${DANMU_MEMORY_LIMIT:-256m}" -p 9321:9321 --name danmu-api -v $(pwd)/.env:/app/.env --env-file .env danmu-api
    ```
 
    > **推荐**：使用 docker compose 部署可以更方便地管理配置和支持热更新，详见下方"Docker 一键启动"部分。
@@ -397,14 +301,14 @@ search/match 软截止（Loon 版专属，固定预算不可配置）：search �
 
 2. **运行容器**：
    ```bash
-   docker run -d -p 9321:9321 --name danmu-api -e TOKEN=87654321 logvar/danmu-api:latest
+   docker run -d --memory "${DANMU_MEMORY_LIMIT:-256m}" -p 9321:9321 --name danmu-api -e TOKEN=87654321 logvar/danmu-api:latest
    ```
    - 使用`-e TOKEN=87654321`设置`TOKEN`环境变量。
-   - 或使用 `--env-file .env` 加载 .env 文件中的所有环境变量：`docker run -d -p 9321:9321 --name danmu-api --env-file .env logvar/danmu-api:latest`
+   - 或使用 `--env-file .env` 加载 .env 文件中的所有环境变量：`docker run -d --memory "${DANMU_MEMORY_LIMIT:-256m}" -p 9321:9321 --name danmu-api --env-file .env logvar/danmu-api:latest`
 
    **热更新支持**：如需支持环境变量热更新（修改 `config/.env` 文件后无需重启容器），请使用 Volume 挂载：
    ```bash
-   docker run -d -p 9321:9321 --name danmu-api -v $(pwd)/config:/app/config --env-file .env logvar/danmu-api:latest
+   docker run -d --memory "${DANMU_MEMORY_LIMIT:-256m}" -p 9321:9321 --name danmu-api -v $(pwd)/config:/app/config --env-file .env logvar/danmu-api:latest
    ```
 
    或使用 docker compose 部署（**推荐，支持环境变量热更新**）：
@@ -412,6 +316,7 @@ search/match 软截止（Loon 版专属，固定预算不可配置）：search �
    services:
      danmu-api:
        image: logvar/danmu-api:latest
+       mem_limit: "${DANMU_MEMORY_LIMIT:-256m}"
        ports:
          - "9321:9321"
        # 热更新支持：挂载 config/.env 文件，修改后容器会自动重新加载配置（无需重启容器）
@@ -420,6 +325,31 @@ search/match 软截止（Loon 版专属，固定预算不可配置）：search �
          - ./.chche:/app/.cache    # 配置.chche目录，会将缓存实时保存在本地文件
        restart: unless-stopped
    ```
+
+   **内存限制**：未配置 `DAN_ANY_MODE` 时默认使用 `lite`（不会自动后台升级 Full；普通弹幕 L1 缓存仍可用，但现有 L2 持久化仅写入 Full 级产物，需要该行为时请显式选择支持 Full 的模式）。上面的 Docker 命令及 Compose 示例对默认 Lite 设置 256 MiB 的容器内存上限作为起始值。尚未在 256 MiB 容器内实测大弹幕量及高并发时的峰值负载；请按实际使用模式和负载调整 `DANMU_MEMORY_LIMIT`（Docker 启动参数/Compose 插值变量，不是容器内应用配置项）：
+
+   | DAN_ANY_MODE | 容器内存上限起始值 |
+   | --- | --- |
+   | lite（默认） | `256m` |
+   | auto | `512m` |
+   | full / dual | `2g` |
+
+   例如，将模式明确指定为 `auto` 或 `full`，可用以下命令按模式自动选择默认上限（也可设置 `DANMU_MEMORY_LIMIT` 覆盖）：
+
+   ```bash
+   DAN_ANY_MODE=${DAN_ANY_MODE:-lite}
+   DAN_ANY_MODE="${DAN_ANY_MODE#"${DAN_ANY_MODE%%[![:space:]]*}"}"
+   DAN_ANY_MODE="${DAN_ANY_MODE%"${DAN_ANY_MODE##*[![:space:]]}"}"
+   DAN_ANY_MODE="${DAN_ANY_MODE,,}"
+   case "$DAN_ANY_MODE" in
+     auto) default_limit=512m ;;
+     full|dual) default_limit=2g ;;
+     *) DAN_ANY_MODE=lite; default_limit=256m ;;
+   esac
+   docker run -d --memory "${DANMU_MEMORY_LIMIT:-$default_limit}" -p 9321:9321 --name danmu-api -e "DAN_ANY_MODE=$DAN_ANY_MODE" -e TOKEN=87654321 logvar/danmu-api:latest
+   ```
+
+   Compose 中如切换模式，需同步设置启动目录 `.env` 中的 `DANMU_MEMORY_LIMIT`（如 `512m` 或 `2g`），或直接修改 `mem_limit`，并重新创建容器。应用配置里的 `DAN_ANY_MODE` 仍可按原方式设置/热更新。Docker 内存限制由容器运行时执行，镜像自身不能强制设置；它不是 Node.js 堆上限，超限可能触发 OOM，按弹幕数量和并发需求适当增加。
 
    可以使用 watchtower 监控有新版本自动更新：
    ```yaml
@@ -653,8 +583,9 @@ API 支持返回 Bilibili 标准 XML 格式的弹幕数据，通过查询参数 
 | EPISODE_TITLE_FILTER    | 【可选】剧集标题正则过滤，按正则关键字对剧集或综艺的集标题进行过滤，适用于过滤一些预告或综艺非正式集，只支持match自动匹配，默认值如下 |
 | ENABLE_ANIME_EPISODE_FILTER    | 【可选】控制手动搜索的时候是否根据ANIME_TITLE_FILTER进行剧名过滤以及根据EPISODE_TITLE_FILTER进行集标题过滤，默认为`false`（禁用），启用后 GET /api/v2/bangumi/{id} 和 GET /api/v2/search/anime 接口会过滤掉预告、花絮等特殊集，以及名称包含特殊关键词的动漫。       |
 | STRICT_TITLE_MATCH    | 【可选】是否启用严格标题匹配模式，默认为`false`（宽松模糊匹配），启用后只匹配标题开头或完全匹配的结果。例如：搜索"遮天"时，`false`会匹配"古惑仔3之只手遮天"，`true`只匹配"遮天"、"遮天 第一季"等。可选值：`true`、`false`       |
-| AI_BASE_URL      | 【可选】AI服务的基础URL地址，用于配置AI相关功能的API端点，不填默认为https://api.openai.com/v1       |
-| AI_MODEL      | 【可选】AI模型名称，指定使用的AI模型，不填默认为gpt-4o       |
+| AI_PROVIDER      | 【可选】AI 接口协议，默认 `openai`（兼容 Chat Completions），另支持 `systemone`（别名 `jev`）和 `gemini-decision`，见下方配置。 |
+| AI_BASE_URL      | 【可选】独立配置服务基础 URL 或包含对应协议路径的完整接口 URL。 |
+| AI_MODEL      | 【可选】服务接受的模型 ID 或代理别名，原样传递，不参与协议选择或地址拼接。 |
 | AI_API_KEY      | 【可选】AI服务的API密钥，用于身份验证，默认为空，需手动填写       |
 | AI_MATCH_PROMPT      | 【可选】AI匹配提示词，用于自定义AI匹配行为，不填提供默认提示词，提示词如下       |
 | USE_BANGUMI_DATA      | 【可选】[Bangumi Data](https://github.com/bangumi-data/bangumi-data) 数据辅助开关，默认值：`false`（关闭），开启后将动画元数据缓存至本地或内存中给源调用，提升动画源的检索速度与匹配精准度并补全特定数据与番剧（本地和Docker部署使用时请先挂载.cache目录获得最佳体验，云部署使用时会将数据缓存至临时内存中如果体验不佳请关闭）       |
@@ -673,7 +604,7 @@ API 支持返回 Bilibili 标准 XML 格式的弹幕数据，通过查询参数 
 | DANMU_WATERMARK_INTERVAL    | 【可选】水印注入间隔（秒），默认 `300`，范围 `30-1800`，每次注入会加入少量随机抖动，避免水印位置完全固定       |
 | DANMU_OFFSET      | 【可选】弹幕时间偏移配置，用于解决弹幕与视频不同步的问题。格式：剧名:秒（全剧偏移）或 剧名/季:秒（整季偏移）或 剧名/季/集:秒（单集偏移），支持指定来源：剧名@来源:秒 或 剧名/季@来源1&来源2:秒（不指定来源则对所有来源生效），多条用逗号分隔。例如：`overlord/S01:90, re-zero/S02@bilibili:120, re-zero/S02/E03@dandan&bilibili:10`。正数表示弹幕延后（向右），负数表示弹幕提前（向左）。支持百分比模式，在路径/来源末尾添加 `%`，例如：`东方/S03/E02@tencent%:11`，按 `原时间 * (视频时长 + 偏移秒数) / 视频时长` 计算新的弹幕发送时间。       |
 | HONGGUO_MERGE_ALL_EPISODES | 【可选】红果短剧是否将所有集弹幕按集号合并为一集返回，默认为`false`。启用后每集弹幕时间会累加前面各集时长，搜索结果保留真实集数并在剧集列表中显示“全集（共 N 集）”；管理页获取全集前会再次确认，并通过分片请求降低长连接超时概率       |
-| DAN_ANY_MODE | 【可选】`dan-any` 解析与转换模式，默认为`auto`。可选值：`auto`（按有效内存、V8 堆上限和 CPU 自动选择）、`dual`（前台轻量 + 后台全量热切换；低配/堆预算不足时保留 Lite）、`lite`（仅轻量引擎，内存与延迟最低）、`full`（直接全量引擎；低堆限或大批量任务超出 V8 堆预算时会拒绝并报错）。大量弹幕或低版本 Node（尤其 Node 18）使用 `full` 时可能耗时数秒至数十秒；通常优先使用 `auto` |
+| DAN_ANY_MODE | 【可选】`dan-any` 解析与转换模式，默认为`lite`。可选值：`auto`（按有效内存、V8 堆上限和 CPU 自动选择）、`dual`（前台轻量 + 后台全量热切换；低配/堆预算不足时保留 Lite）、`lite`（仅轻量引擎，内存与延迟最低）、`full`（直接全量引擎；低堆限或大批量任务超出 V8 堆预算时会拒绝并报错）。大量弹幕或低版本 Node（尤其 Node 18）使用 `full` 时可能耗时数秒至数十秒；资源受限时建议保留默认 `lite`，需要自动选择时显式设置 `auto` |
 | DAN_ANY_BACKEND | 【可选】`dan-any` 计算后端，默认为`auto`。可选值：`auto`（按设备内存水位、任务与 WasmGC 能力自动选最优后端，低内存环境不预热 WASM 防 OOM）、`wasm`（优先 WebAssembly）、`js`（强制纯 JS 后端） |
 | DAN_ANY_NATIVE_DOWNGRADE | 【可选】`dan-any` 高级弹幕（如 B 站 mode 7/BAS）降级策略，默认为`raw_text`。可选值：`raw_text`（优先提取展示正文，无法解析的可打印文本保留原文）、`drop`（丢弃无法解析的高级弹幕）、`off`（关闭降级插件） |
 | DAN_ANY_EXPORT_EMBED | 【可选】`dan-any` 平台格式导出元数据模式，默认为`default`。可选值：`default`（沿用适配器默认）、`embed`（嵌入无损还原元数据）、`lossy`（仅保留有损扩展）、`none`（纯净原生导出，不附带 `dan_any` 扩展字段） |
@@ -716,7 +647,7 @@ API 支持返回 Bilibili 标准 XML 格式的弹幕数据，通过查询参数 
 | SSRF_CHECK_MODE | 【可选】SSRF 出站校验模式，默认 `auto`：`auto` 按部署环境自动选择策略（本地/Docker 自建环境默认对 DNS 解析结果放行标准透明代理 FakeIP 网段 `198.18.0.0/15`、`fc00::/18`、`fdfe:dcba:9876::/64` 且跳过 IP 固定，Vercel/Netlify/EdgeOne/Cloudflare/HuggingFace 等云与 Serverless 容器自动收紧为纯严格模式）；`strict` 始终严格校验 DNS（不附带默认 FakeIP 白名单）；`host-only` 保留 URL 与重定向主机校验但跳过 DNS IP 校验（适合自定义透明代理/内网分流 DNS）。另：设置 `NODE_USE_ENV_PROXY=1`（或 `true`）会读取 `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` / `NO_PROXY` 走环境代理，此时目标域名不再做 SSRF DNS 解析与公网 IP 固定校验（由代理解析 DNS），请确保代理本身可信，且不要把服务暴露给不可信调用方 |
 | SSRF_ALLOW_CIDRS | 【可选】SSRF DNS 解析结果额外放行的 IP/CIDR 列表（仅作用于域名 DNS 解析结果，绝不放行 URL 中的 IP 字面量；命中时跳过 IP 固定）。支持逗号/分号/换行分隔，例如：`100.64.0.0/10,198.18.0.0/15,fc00::/18`；填写 `none` 可在 `auto` 模式下关闭默认 FakeIP 放行 |
 
-> `dan-any` 的 Lite 引擎以低内存和低延迟为优先，部分平台格式可能只保留有损/默认字段；Full 引擎可能额外写入 `dan_any` 无损还原元数据或不同的默认字段。`DAN_ANY_MODE=dual` 在后台 Full 升级完成后，同一 URL 的 JSON/XML 等导出结果可能从 Lite 形态切换为 Full 形态，这是双线热升级的预期行为；需要固定产物形态时请显式使用 `lite` 或 `full`。
+> `dan-any` 的 Lite 引擎以低内存和低延迟为优先，部分平台格式可能只保留有损/默认字段；复杂 ASS/SSA 文件（例如绘图和复杂样式覆盖）可在资源充足时显式选择 `full` 以获得 Full 解析能力。Full 引擎可能额外写入 `dan_any` 无损还原元数据或不同的默认字段。`DAN_ANY_MODE=dual` 在后台 Full 升级完成后，同一 URL 的 JSON/XML 等导出结果可能从 Lite 形态切换为 Full 形态，这是双线热升级的预期行为；需要固定产物形态时请显式使用 `lite` 或 `full`。
 
 ```regex
 # EPISODE_TITLE_FILTER 默认值
@@ -756,8 +687,33 @@ API 支持返回 Bilibili 标准 XML 格式的弹幕数据，通过查询参数 
 /(全体成员|报到|报道|来啦|签到|刷|打卡|我在|来了|考古|爱了|挖坟|留念|你好|回来|哦哦|重温|复习|重刷|再看|在看|前排|沙发|有人看|板凳|末排|我老婆|我老公|撅了|后排|周目|重看|包养|DVD|同上|同样|我也是|俺也|算我|爱豆|我家爱豆|我家哥哥|加我|三连|币|新人|入坑|补剧|冲了|硬了|看完|舔屏|万人|牛逼|煞笔|傻逼|卧槽|tm|啊这|哇哦)/  # 屏蔽常见互动、报到或口语化弹幕词汇
 ```
 
+**AI 匹配配置**
+
+在系统设置的“匹配”分类中填写以下四项，或替换环境变量模板中的占位符。已有 OpenAI 兼容配置无需修改。使用默认的 `openai` 协议时，`AI_BASE_URL` 默认值为 `https://api.openai.com/v1`，`AI_MODEL` 默认值为 `gpt-4o`。
+
+```env
+AI_PROVIDER=<接口协议>
+AI_BASE_URL=<你的服务基础 URL 或完整接口 URL>
+AI_MODEL=<你的服务接受的任意模型 ID>
+AI_API_KEY=<你的 API Key>
+```
+
+`AI_PROVIDER` 只指定接口协议，忽略首尾空白和大小写，留空时使用 `openai`。`AI_BASE_URL` 可独立设置为任意支持该协议的服务地址。填写基础 URL 时，系统按下表追加路径。填写包含对应路径的完整接口 URL 时，直接使用该地址。
+
+| `AI_PROVIDER` | 基础 URL 需追加的路径 |
+| --- | --- |
+| `openai`（默认） | `/chat/completions` |
+| `systemone`（别名 `jev`） | `/systemone` |
+| `gemini-decision` | `/decisions` |
+
+`AI_MODEL` 是服务端定义的标识符，可包含斜杠等字符。连通性验证和自动匹配都会将它原样传给接口，不根据模型 ID 推断协议、域名或路径。
+
+系统设置中的连通性测试和后台验证均使用简单选择题，可能产生 API 费用。启用后，`POST /api/v2/match` 会将解析出的片名、季集、年份、偏好和候选元数据发给所选服务，不上传媒体文件。决策模型只选作品，集数仍由本地规则匹配。模型拒选、返回无效选项、请求失败或候选超过 254 项时，回落常规匹配。
+
+决策模式下 `AI_MATCH_PROMPT` 用作选择题的匹配规则，留空会按偏好 ID、标题与别名、季、类型、年份、平台和集数完整性选择。自定义时只写选择规则，切换协议时请移除原有的 JSON 输出格式要求。
+
 ```shell
-# AI_MATCH_PROMPT 默认值
+# AI_MATCH_PROMPT 默认值（openai）
 你是一个专业的影视匹配专家，你的的任务是根据用户提供的 JSON 数据，从候选动漫列表中匹配最符合条件的动漫及集数。
 
 输入字段说明：
